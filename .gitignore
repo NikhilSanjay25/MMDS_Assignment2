@@ -17,11 +17,13 @@ figures/png/
 overleaf_upload/
 overleaf_upload.zip
 
-# LaTeX build output (only the .tex source is kept)
+# LaTeX build output (the sources, the generated numbers and the final PDF are kept)
 report/*
 !report/report.tex
+!report/numbers.tex
 *.pdf
 !figures/*.pdf
+!report/report.pdf
 
 # Logs: only the run logs in results/logs are kept
 *.log

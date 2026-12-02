@@ -41,15 +41,14 @@ Helpers: `scripts/kafka.sh start|stop` (single-node KRaft broker on `localhost:9
 `scripts/cluster.sh start N|stop` (master UI on http://localhost:8080).
 `LIVE_SECONDS=300 bash scripts/run_all.sh kafka-live` shortens the live run.
 
-Report: `report/report.tex` (compile with `pdflatex report.tex` or `tectonic report.tex`;
-figures are read from `../figures`).
+Report: `report/report.tex` (compile with `pdflatex report.tex`; figures are read from `../figures`).
 
 `tools/winutils_shim.cs` is only for running Parts B-D natively on Windows
 (build with `csc.exe -out:hadoop/bin/winutils.exe tools/winutils_shim.cs`).
 
 ## End-semester project: a low-Elo chess bot with Spark MLlib
 
-Extends the same data into a machine-learning project (report Section "End-Semester Project").
+Extends the same data into a machine-learning project.
 It uses six months of Lichess games (4.86M games), replays the low-rated ones into 7.65M labelled
 positions with Spark, tunes and compares five MLlib models, and drives an alpha-beta chess bot
 with the best exported evaluator.
@@ -75,5 +74,18 @@ python src/endsem_bot.py play --depth 2 --color white     # play against the bot
 RAM for the 6 GB Spark heap (`MMDS_DRIVER_MEMORY`); each heavy model trains in its own process so an
 out-of-memory failure cannot take the others down.
 
-`python scripts/update_deck.py` appends the end-semester slides to the presentation (run it once on the
-committed deck) and reads every number from `results/`.
+### Report and slides
+
+```bash
+bash scripts/final_rerun.sh      # re-run training, tournament, agreement and scaling, then rebuild report and slides
+bash scripts/refresh_docs.sh     # only rebuild figures, report/numbers.tex, the slides and report/report.pdf from results/
+```
+
+* `report/report.tex` is the IEEE two-column report. Its results come from `report/numbers.tex`, which
+  `scripts/build_report_numbers.py` writes from `results/`, so nothing is typed by hand.
+* `MMDS_EndSem_Team4_Presentation.pptx` is built by `scripts/build_endsem_deck.py` from `results/` and the Assignment 2
+  slides (1 to 23) of `MMDS_Assignment2_Spark_Presentation.pptx`. Edits made by hand in PowerPoint are lost when it is rebuilt.
+* `scripts/endsem_results.py` checks that the fixed sentences in both still agree with the numbers.
+* `src/test_endsem_bot.py` tests the search (mate in one, mate threats, alpha-beta against plain minimax).
+
+`scripts/update_deck.py` made the earlier combined deck and is no longer needed.

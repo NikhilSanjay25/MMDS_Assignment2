@@ -1,931 +1,507 @@
-\documentclass[11pt,a4paper]{article}
-\usepackage[margin=2.3cm]{geometry}
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
 \usepackage[T1]{fontenc}
-\usepackage{graphicx,booktabs,float,caption,array,amsmath}
-\usepackage[table]{xcolor}
+\usepackage{cite}
+\usepackage{graphicx,booktabs,array,amsmath}
+\usepackage{xcolor}
 \usepackage{listings}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{url}
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{../figures/}{figures/}{./}}
-\captionsetup{font=small,labelfont=bf}
-\setlength{\parskip}{0.4em}
-\setlength{\parindent}{0pt}
+\lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,
+  keywordstyle=\bfseries,language=Python,showstringspaces=false,xleftmargin=2pt,xrightmargin=2pt,
+  aboveskip=4pt,belowskip=4pt}
+\definecolor{spark}{HTML}{E25A1C}
+\definecolor{blueone}{HTML}{2A6FB0}
+\setlength{\tabcolsep}{4pt}
 
-\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,
-  keywordstyle=\bfseries,columns=fullflexible,xleftmargin=0pt,
-  language=Python,showstringspaces=false,backgroundcolor=\color{gray!6}}
-
-\definecolor{sparkorange}{HTML}{E25A1C}
-\definecolor{blue1}{HTML}{2A6FB0}
-
-\title{\textbf{Scalable Analysis of Lichess Chess Games with Apache Spark:\\Analytics, Streaming and a Spark-MLlib Low-Elo Bot}}
-\author{Mining of Massive Datasets --- Assignment 2 and End-Semester Project (Group)\\[2pt]
-\small Nikhil Sanjay (BL.EN.U4CSE23239) \quad Ravva Siddhartha (BL.EN.U4CSE23246) \quad Andrew Tom Mathew (BL.EN.U4CSE23269)}
-\date{}
+% every result below comes from results/ through this generated file (scripts/build_report_numbers.py)
+\input{numbers.tex}
 
 \begin{document}
+
+\title{Learning to Play Like an Amateur: Large-Scale Chess Analytics, Streaming and a Low-Elo Bot with Apache Spark MLlib}
+
+\author{\IEEEauthorblockN{Ravva Siddhartha}
+\IEEEauthorblockA{BL.EN.U4CSE23246\\
+\small Dept.\ of Computer Science and Engg.\\
+\small Amrita School of Computing\\
+\small Amrita Vishwa Vidyapeetham\\
+\small Bengaluru, India}
+\and
+\IEEEauthorblockN{Nikhil Sanjay}
+\IEEEauthorblockA{BL.EN.U4CSE23239\\
+\small Dept.\ of Computer Science and Engg.\\
+\small Amrita School of Computing\\
+\small Amrita Vishwa Vidyapeetham\\
+\small Bengaluru, India}
+\and
+\IEEEauthorblockN{Andrew Tom Mathew}
+\IEEEauthorblockA{BL.EN.U4CSE23269\\
+\small Dept.\ of Computer Science and Engg.\\
+\small Amrita School of Computing\\
+\small Amrita Vishwa Vidyapeetham\\
+\small Bengaluru, India}}
+
 \maketitle
 
 \begin{abstract}
-We build a scalable data-processing pipeline in Apache Spark (PySpark) over a real-world
-dataset of \textbf{1,389,994 rated chess games} from the open Lichess database
-(December 2013 -- February 2014; 93.3 million half-moves, 36,666 distinct players).
-The pipeline parses the raw PGN dump into a flat table, loads it with RDDs
-(\texttt{map}, \texttt{filter}, \texttt{flatMap}, \texttt{reduceByKey}), cleans and
-analyses it with DataFrames and Spark SQL, chains both into a documented
-RDD$\rightarrow$DataFrame workflow, and processes streams of games with DStreams,
-Structured Streaming and Kafka, including a live feed of games finishing on lichess.org.
-A Spark Standalone cluster run measures how the jobs scale from one to eight executors. Results include the most played openings,
-the effect of time control on game length and termination, white's first-move advantage
-(52.5\% score), a monotone relationship between rating gap and upset probability
-(44\% for equal players, 10\% for gaps over 400 points) and the observation that draws
-become more than twice as frequent between 1000- and 2200-rated players. On the
-streaming side, all three engines agree record for record on a 200,000-game feed, a 1\%
-reservoir sample estimates the stream's termination mix to within a percentage point, and a
-117~KB Bloom filter tracks every new player.
-
-The end-semester extension (Section~\ref{sec:endsem}) grows the data to \textbf{4.86 million games}
-and turns it into a machine-learning project with Spark MLlib: 575,245 low-rated games are replayed in
-parallel into \textbf{7.65 million labelled positions}, and five algorithms (logistic regression,
-multilayer perceptron, random forest, gradient-boosted trees, Naive Bayes) are tuned by
-cross-validation and compared with simple baselines on held-out games. The best models reach
-test AUC 0.81 and 72\% accuracy, but a three-number baseline (rating difference, material,
-side to move) already reaches 0.80, so material and ratings carry most of the signal. The best exported
-evaluator drives an alpha-beta chess bot: a 600-game tournament shows that search depth dominates
-strength and that the learned evaluation, while no stronger than counting material, picks the move a
-real 800--1500-rated player chose more often (32.0\% top-1, 54.4\% top-3 at depth 2, against 29.7\% and 47.4\% for
-material alone). Training time, feature extraction and the tournament are measured against cores and data size.
+Chess engines are far stronger than people, which makes them poor sparring partners for beginners and poor models of how
+amateurs play. We use Apache Spark to learn from amateurs instead. From \rawGames{} rated games of the open Lichess database
+we keep \usedGames{} games between players rated 800--1500 and replay them in parallel into \positions{} labelled positions
+with 779 features. Five Spark MLlib classifiers are tuned by cross-validation and compared with simple baselines on games
+never seen in training. Logistic regression, a multilayer perceptron and gradient-boosted trees all reach a test AUC of about
+0.81 and 72\% accuracy, but a baseline with three numbers (rating difference, material, side to move) already reaches
+\aucBase, so material and ratings carry most of the signal. The logistic regression is exported to drive an alpha-beta
+chess bot. In a \tGames-game tournament search depth dominates strength and the learned evaluation is \mateVerdict, but it
+selects the move that a real amateur played more often (\topOneLearn{} against \topOneMat{} top-1 at depth 2). Around this core
+we process the same kind of data as a stream with DStreams, Structured Streaming and Kafka, including a live feed of games
+finishing on lichess.org, and measure how the jobs scale with executors, cores and data size.
 \end{abstract}
 
-%------------------------------------------------------------------
+\begin{IEEEkeywords}
+Apache Spark, MLlib, big data, chess, Structured Streaming, Kafka, scalability, alpha-beta search
+\end{IEEEkeywords}
+
 \section{Introduction}
-Chess servers produce a continuous stream of small, structured, but very numerous
-records: one game is a few hundred bytes, yet Lichess completes hundreds of thousands to millions every month.
-This makes game logs a good fit for the data-parallel model taught in the course:
-the records are independent, the useful questions are aggregations (counts, averages,
-group-bys), and the data naturally arrives as a stream. We use Apache Spark to answer
-such questions at a scale that a single-threaded script handles poorly.
+A chess server produces a continuous stream of small, structured and very numerous records. One game is only a few hundred
+bytes, but Lichess completes hundreds of thousands to millions of them every month. The records are independent, the useful
+questions are aggregations and predictions over all of them, and new records keep arriving. This is the workload that
+data-parallel frameworks such as MapReduce~\cite{mapreduce} and Apache Spark~\cite{rdd} were designed for.
 
-The objectives, mapped to the assignment parts, are:
-\begin{itemize}\itemsep0pt
-\item \textbf{A} --- prepare a Spark environment and explain its architecture;
-\item \textbf{B} --- load the data with RDDs and apply transformations and actions;
-\item \textbf{C} --- build DataFrames, clean, query, and use Spark SQL;
-\item \textbf{D} --- document an Input$\rightarrow$RDD$\rightarrow$DataFrame$\rightarrow$Output workflow;
-\item \textbf{E} --- simulate a stream, process incoming records, and aggregate per batch (here also a Kafka stream and a live feed);
-\item \textbf{F} --- consolidate everything in this report, extended with a cluster scaling study (Section~\ref{sec:cluster}).
+\textbf{Problem.} Given a chess position and the ratings of the two players, predict the probability that White wins. Then use
+this learned \emph{evaluation function} with a shallow game-tree search to choose moves for a bot that plays like an amateur.
+
+\textbf{Motivation.} A weak, human-like bot is useful for training beginners and for studying amateur behaviour. It also needs
+large-scale processing: positions are not stored in the data, so hundreds of thousands of games must be replayed to create
+them, and several models must be tuned and compared on millions of rows.
+
+\textbf{Objectives.} (O1)~Build a large labelled dataset of positions from real amateur games with Spark; (O2)~engineer
+features and build a Spark ML pipeline; (O3)~train, tune and compare several MLlib algorithms against simple baselines;
+(O4)~deploy the best one as the evaluator of a search-based bot; (O5)~evaluate the bot by a tournament and by agreement with
+human moves; (O6)~process the data as a stream, including a live source; and (O7)~measure scalability and execution time.
+
+This project extends our earlier assignment, which covered RDD, DataFrame and SQL analytics and a socket stream on two
+months of data in local mode. Its future scope listed Structured Streaming on Linux, a cluster run, more data, and MLlib. All four
+are addressed here; the cluster is a Spark Standalone cluster of eight workers on one host, not several physical machines.
+
+\section{Literature Survey}
+Table~\ref{tab:lit} summarises the work we build on. Samuel~\cite{samuel} showed that an evaluation function can be learned
+rather than written by hand, and Giraffe~\cite{giraffe} repeated this for chess with neural networks. Knuth and
+Moore~\cite{alphabeta} explain why a shallow search over such an evaluation is cheap. Maia~\cite{maia} shows that matching
+\emph{human} moves is a different goal from being strong, and that amateur games are a rich training signal. On the systems
+side, MLlib~\cite{mllib} provides distributed training and a pipeline API on top of Spark's RDDs~\cite{rdd} and
+DataFrames~\cite{sparksql}, and Discretized Streams~\cite{dstreams} and Structured Streaming~\cite{structured} extend the same
+engine to unbounded data.
+
+\begin{table*}[t]\centering\footnotesize
+\caption{Related work}\label{tab:lit}
+\begin{tabular}{@{}p{3.1cm}p{3.6cm}p{4.9cm}p{5.1cm}@{}}\toprule
+Work & Data & Method & Finding used here\\\midrule
+Maia, KDD 2020~\cite{maia} & Lichess games grouped by player rating (1100--1900) & Deep networks trained to predict the human move, one model per rating band & Matches human moves better than engines built for strength: about 46--52\% of moves\\
+Giraffe, 2015~\cite{giraffe} & Mostly self-play & Neural evaluation trained by temporal-difference learning, with a probability-based search & A learned evaluation with little hand-written knowledge reaches about International Master level\\
+Samuel, 1959~\cite{samuel} & Checkers: recorded games and self-play & Learns the weights of an evaluation polynomial, with minimax search & A program can learn a useful evaluation from experience\\
+Knuth and Moore, 1975~\cite{alphabeta} & Analytical & Alpha-beta pruning of game trees & Same value as full minimax while visiting far fewer positions\\
+MLlib, JMLR 2016~\cite{mllib} & Benchmarks & Distributed learning algorithms and the Pipeline API & Standard models can be trained and tuned at scale with one API\\\bottomrule
+\end{tabular}\end{table*}
+
+\textbf{Gap.} Maia and Giraffe use deep networks and heavy computation. We take the opposite end of the design space: simple
+models that MLlib can train and tune at scale on a laptop, compared with each other and with trivial baselines, inside a search
+cheap enough to run in plain Python. We ask how far this gets, and which part of the system the result depends on.
+
+\section{System Architecture}
+Fig.~\ref{fig:arch} shows the system. Batch jobs turn monthly dumps into a table, the table into labelled positions, and the
+positions into models. Streaming jobs process replayed and live games from Kafka. The bot uses the exported model.
+
+\begin{figure*}[t]\centering
+\begin{tikzpicture}[font=\footnotesize,node distance=0.42cm,
+  st/.style={draw,rounded corners=2pt,align=center,minimum height=1.05cm,text width=2.55cm,fill=gray!8},
+  arr/.style={-{Stealth},thick}]
+\node[st,fill=green!12] (pgn) {\textbf{Lichess dumps}\\6 monthly PGN files};
+\node[st,right=of pgn] (csv) {\textbf{Game table}\\\rawGames{} rows, 1.96 GB};
+\node[st,right=of csv,fill=spark!18] (rep) {\textbf{Spark replay}\\\texttt{mapPartitions}, python-chess};
+\node[st,right=of rep] (pos) {\textbf{Positions (Parquet)}\\\positions{} rows, 779 features};
+\node[st,right=of pos,fill=spark!18] (ml) {\textbf{Spark MLlib}\\pipelines, CV, 5 models};
+\node[st,below=0.55cm of ml,fill=blueone!14] (bot) {\textbf{Bot}\\JSON model, NumPy, alpha-beta};
+\node[st,left=of bot,fill=spark!18] (ev) {\textbf{Spark evaluation}\\tournament, human agreement};
+\node[st,below=0.55cm of pgn,fill=green!12] (live) {\textbf{lichess.org API}\\games finishing live};
+\node[st,right=of live,fill=yellow!20] (k) {\textbf{Kafka topic}\\4 partitions, replay or live};
+\node[st,right=of k,fill=spark!18] (ss) {\textbf{Structured Streaming}\\windows, sample, Bloom filter};
+\draw[arr] (pgn)--(csv); \draw[arr] (csv)--(rep); \draw[arr] (rep)--(pos); \draw[arr] (pos)--(ml);
+\draw[arr] (ml)--(bot); \draw[arr] (bot)--(ev); \draw[arr] (live)--(k); \draw[arr] (k)--(ss); \draw[arr] (csv)--(k);
+\end{tikzpicture}
+\caption{System overview. Orange boxes are Spark jobs. The upper row is the batch path from raw games to models, the lower row the streaming path (left) and the bot with its evaluation (right).}
+\label{fig:arch}
+\end{figure*}
+
+\textbf{Execution model.} The \emph{driver} holds the \texttt{SparkSession}, turns our transformations into a DAG, cuts it into
+stages at shuffle boundaries and schedules tasks. The \emph{cluster manager} allocates \emph{executors}, which run one task per
+partition and cache partitions in memory. Transformations such as \texttt{map} and \texttt{filter} are lazy and only extend the
+lineage; an action such as \texttt{count} triggers a job. Wide transformations (\texttt{reduceByKey}, \texttt{groupBy}) shuffle data and end a
+stage, with partial aggregation on the map side first.
+
+\textbf{Environment.} Python 3.11, PySpark 3.5.3, OpenJDK 17 and Kafka 3.9 on Linux under WSL2, with a 6~GB driver heap. Two
+machines were used. \emph{Machine A} (Intel Core i9-13900H, 20 logical cores, 16~GB for Linux) ran the Kafka and
+Standalone-cluster experiments. \emph{Machine B} (24 logical cores, 7.8~GB for Linux) ran everything else, including all machine
+learning, in local mode (\texttt{local[*]}). We never compare times between the two machines. Local mode runs the driver
+and the executors as threads of one JVM but uses the same APIs and execution model as a cluster.
+
+\section{Data Collection and Preprocessing}
+\subsection{Acquisition and cleaning}
+The Lichess Open Database~\cite{lichess} publishes all rated games as monthly PGN files compressed with Zstandard, under a CC0
+licence. PGN is a multi-line text format that Spark cannot split into records, so \texttt{parse\_pgn.py} streams the
+compressed files, strips comments and move numbers, removes duplicate game ids and writes one CSV row per game with 16 columns
+(ids, players, result, ratings, opening, time control, termination, timestamps and the move list). January to June 2014
+gives \textbf{\rawGames{} games} (1.96~GB). The exploratory analysis and the streaming experiments use the first
+two months (1,389,994 games, 93.3M half-moves, 36,666 players).
+
+Spark reads the CSV with an explicit schema, which avoids an inference pass, and casts ratings and timestamps. In the
+two-month table we remove rows with missing ratings (105 White, 108 Black), no clock (4,391 correspondence games), illegal results,
+zero moves, ratings outside 600--3000 and duplicate ids. This drops only 4,585 rows (0.33\%).
+
+\subsection{What the data looks like}
+RDD, DataFrame and SQL queries on the cleaned games guided the modelling (Table~\ref{tab:eda}, Fig.~\ref{fig:eda}):
+\begin{itemize}
+\item White scores about 52.5\%, so the classes are nearly balanced and accuracy is a usable metric.
+\item The lower-rated player wins 44.4\% of decisive games when the gap is under 100 points but only 9.9\% when it exceeds 400. The
+rating difference must therefore be a feature and a baseline.
+\item 57.3\% of bullet games end on the clock, against 15--17\% in rapid and classical. A loss on time says little about the
+position, so these games are excluded from training.
+\item Draws are rare (3.2\%) and grow with rating, so for amateurs a two-class label is enough.
 \end{itemize}
-The \textbf{end-semester project} (Section~\ref{sec:endsem}) builds on the same infrastructure: it
-defines a prediction problem, surveys related work, prepares a 4.86M-game dataset, trains and compares
-Spark MLlib models, deploys the best one in a chess bot, and measures scalability.
-All code, results and figures are in the accompanying repository
-(\texttt{src/}, \texttt{results/}, \texttt{figures/}); \texttt{scripts/run\_all.sh} reproduces the results of Sections~\ref{sec:rdd}--\ref{sec:cluster}
-and \texttt{scripts/endsem\_run.sh} those of Section~\ref{sec:endsem}.
 
-%------------------------------------------------------------------
-\section{Dataset Description}
-\textbf{Source.} The Lichess Open Database
-(\url{https://database.lichess.org}) publishes every rated game as monthly PGN files
-compressed with Zstandard. We use \texttt{lichess\_db\_standard\_rated\_2014-01} and
-\texttt{...2014-02} (111~MB and 113~MB compressed, 698k and 692k games).
-Because the UTC timestamps of the first January games fall on 31 December 2013, the data
-spans 31 Dec 2013 -- 28 Feb 2014.
-
-\textbf{Preparation.} PGN is a multi-line text format that Spark cannot split into records
-natively, so \texttt{src/parse\_pgn.py} streams the compressed file, extracts tags,
-strips comments and move numbers, and writes one CSV row per game. The two months were
-merged and de-duplicated on game id (no id occurred twice), giving the \textbf{1,389,994-row, 559~MB} table
-used throughout (the requirement was at least 10k).
-
-\begin{table}[H]\centering\small
-\caption{Attributes of the game table (16 columns).}
-\begin{tabular}{@{}lll@{}}\toprule
-Attribute & Type & Description\\\midrule
-\texttt{game\_id} & string & Lichess game identifier (unique key)\\
-\texttt{white}, \texttt{black} & string & Player user names\\
-\texttt{result} & category & \texttt{1-0}, \texttt{0-1} or \texttt{1/2-1/2}\\
-\texttt{white\_elo}, \texttt{black\_elo} & int & Players' ratings before the game\\
-\texttt{white\_diff}, \texttt{black\_diff} & int & Rating change caused by the game\\
-\texttt{eco}, \texttt{opening} & string & ECO code (A00--E99) and opening name\\
-\texttt{time\_control} & string & \texttt{base+increment} in seconds, e.g.\ \texttt{60+0}\\
-\texttt{termination} & category & Normal, Time forfeit, Rules infraction\\
-\texttt{utc\_date}, \texttt{utc\_time} & string & Start of the game (UTC)\\
-\texttt{num\_moves} & int & Half-moves (plies) played\\
-\texttt{moves} & text & Space-separated move list in SAN\\\bottomrule
-\end{tabular}\end{table}
-
-\textbf{Type of data.} Multi-dimensional records with a free-text component (the move
-list is a ``document'' of 67 tokens on average, 93.3M tokens in total) and an implicit
-player--player graph. Per record the data is small, but the \emph{count} is what makes
-it a big-data workload.
-
-\textbf{Applications.} Opening-book and training tools; matchmaking and rating-system
-calibration; fair-play and cheat detection; understanding when and how people play, to
-size server capacity. The questions we answer in Sections~\ref{sec:rdd}--\ref{sec:df}
-are of exactly this kind.
-
-%------------------------------------------------------------------
-\section{Spark Architecture and Environment}
-\textbf{Environment.} Python 3.11.11, PySpark 3.5.3, OpenJDK 17 and Kafka 3.9.1 on Ubuntu
-20.04 under WSL2 (Windows 11 host, Intel Core i9-13900H, 20 logical cores, 16~GB given to
-Linux). Parts B--E run in \emph{local mode} (\texttt{local[*]}, 6~GB driver memory), which runs
-every component inside one JVM but uses the same APIs and execution model as a cluster;
-Section~\ref{sec:cluster} runs the same code on a Spark Standalone cluster. We moved from
-native Windows to Linux because Structured Streaming's checkpoints need Hadoop native
-libraries that Windows lacks; on Linux everything runs without workarounds.
-
-\begin{figure}[H]\centering
-\begin{tikzpicture}[font=\small,
-  box/.style={draw,rounded corners,align=center,minimum height=0.9cm,fill=gray!8},
-  big/.style={draw,rounded corners,dashed,inner sep=7pt},
-  arr/.style={-{Stealth},thick}]
-\node[box,fill=sparkorange!25,minimum width=3.6cm] (drv) {\textbf{Driver program}\\SparkContext / SparkSession};
-\node[box,right=2.6cm of drv,minimum width=3cm] (cm) {\textbf{Cluster manager}\\(local scheduler here;\\YARN / K8s / Standalone)};
-\node[box,below=1.6cm of cm,xshift=-2.7cm,fill=blue1!15] (e1) {\textbf{Executor 1}\\tasks + cache};
-\node[box,right=0.5cm of e1,fill=blue1!15] (e2) {\textbf{Executor 2}\\tasks + cache};
-\node[box,right=0.5cm of e2,fill=blue1!15] (e3) {\textbf{Executor \dots n}\\tasks + cache};
-\node[box,below=1.0cm of e2,minimum width=7cm,fill=green!10] (st) {Storage: CSV / PGN files (local disk, HDFS, S3)};
-\draw[arr] (drv) -- node[above]{1.\ request resources} (cm);
-\draw[arr] (cm) -- node[right,xshift=2pt]{2.\ launch} (e2);
-\draw[arr] (drv) |- node[near start,left,align=right]{3.\ ship tasks\\(DAG stages)} (e1.west);
-\draw[arr] (e1) -- (st); \draw[arr] (e2) -- (st); \draw[arr] (e3) -- (st);
-\end{tikzpicture}
-\caption{Spark architecture. In local mode (Parts B--E) the driver and executors are threads
-of one JVM and the cluster manager is Spark's local scheduler; in Section~\ref{sec:cluster}
-the Standalone master is the cluster manager and every executor is its own JVM.}
-\end{figure}
-
-\textbf{Components.}
-The \emph{driver program} holds the \texttt{SparkSession}, turns our transformations into a
-DAG, splits it into stages at shuffle boundaries and schedules tasks.
-The \emph{cluster manager} allocates executors (local scheduler here).
-\emph{Executors} run tasks on data partitions and cache partitions in memory.
-\textbf{Workflow of an application:} (1)~the driver creates the session;
-(2)~transformations such as \texttt{map} or \texttt{filter} are \emph{lazy} and only extend
-the lineage; (3)~an \emph{action} (\texttt{count}, \texttt{collect}, \texttt{takeOrdered})
-triggers a \emph{job}; (4)~the job is split into stages at wide dependencies
-(\texttt{reduceByKey}, \texttt{groupBy}); (5)~each stage runs one task per partition;
-(6)~results return to the driver. The 559~MB CSV was read as 24 partitions.
-The \texttt{part\_d\_pipeline.py} run triggered 7 jobs.
-
-\textbf{APIs.} We use all three levels: the low-level RDD API (Section~\ref{sec:rdd}),
-DataFrames/Spark SQL with the Catalyst optimiser (Section~\ref{sec:df}), and streaming
-(Section~\ref{sec:stream}).
-
-%------------------------------------------------------------------
-\section{RDD-Based Processing (Part B)}\label{sec:rdd}
-The CSV was loaded with \texttt{sc.textFile} (24 partitions, 1,389,995 lines including
-the header) and parsed with the \texttt{csv} module (opening names contain commas).
-\begin{lstlisting}
-rows = (lines.filter(lambda l: not l.startswith("game_id,"))      # filter
-             .map(lambda l: next(csv.reader([l]))))               # map
-opening_freq = rows.map(lambda r: (r[9], 1)).reduceByKey(add)     # product-frequency analogue
-move_freq = (rows.flatMap(lambda r: r[15].split())                # flatMap: word count
-                 .map(lambda m: (m.rstrip("+#"), 1)).reduceByKey(add))
-players = rows.flatMap(lambda r: [(r[1],1),(r[2],1)]).reduceByKey(add)
-\end{lstlisting}
-Actions used: \texttt{count}, \texttt{sum}, \texttt{takeOrdered}, \texttt{collectAsMap}.
-The full job set took 46.6~s; the RDD is cached after parsing.
-
-\begin{table}[H]\centering\small
-\caption{RDD results over all 1,389,994 raw games.}
-\begin{tabular}{@{}p{3.6cm}p{11.8cm}@{}}\toprule
-Analysis & Output (top entries)\\\midrule
-Opening frequency (2,636 distinct) & Van't Kruijs Opening 41,190; Horwitz Defense 27,499; Modern Defense 27,203; Owen Defense 23,675; Scandinavian: Mieses-Kotroc 22,997\\
-Move word count (93,334,516 tokens) & O-O 1,707,127; Nf3 1,349,797; e4 1,299,386; d4 1,218,674; Nf6 1,206,276; e5 1,178,241\\
-First move & e4 823,698 (59.3\%); d4 334,633 (24.1\%); e3 46,150; c4 39,241; Nf3 34,758\\
-Most active players (36,666 distinct) & ZMAJ 5,697; ribarisah 5,438; 147a 4,380; speedyG 4,338; amir51 3,948\\
-Results & 1-0: 707,167 (50.9\%); 0-1: 638,037 (45.9\%); draws: 44,790 (3.2\%)\\
-Termination & Normal 931,572; Time forfeit 458,266; Rules infraction 156\\
-\texttt{filter}: decisive games, rating gap $\ge$300 & 165,249 games; the lower-rated player won 23,018 (13.9\%)\\\bottomrule
-\end{tabular}\end{table}
-
-\textbf{Observations.} The 1.e4 opening is 2.5$\times$ as popular as 1.d4. White wins
-5 percentage points more often than black. Move counts are heavy-tailed: a few
-tokens dominate, and a few players contribute thousands of games each
-(the 15 most active players alone fill 57,606 of the 2.78M player slots, 2.1\%, although
-there are 36,666 players). Such skewed keys are what \texttt{reduceByKey}'s map-side
-combining is designed for.
-
-%------------------------------------------------------------------
-\section{DataFrame Analytics and Spark SQL (Part C)}\label{sec:df}
-\textbf{Schema and loading.} An explicit \texttt{StructType} with 16 string columns was
-supplied to \texttt{spark.read.csv}, then numeric and timestamp columns were cast.
-
-\textbf{Cleaning} (1,389,994 $\rightarrow$ 1,385,409 rows, 4,585 removed): rows with
-missing ratings (105 white, 108 black), missing time control (4,391 correspondence games
-with ``\texttt{-}''), results other than the three legal values, zero moves, ratings
-outside 600--3000, and duplicate game ids. Derived columns: time-control category
-(estimated duration $=\text{base}+40\cdot\text{increment}$ seconds; Bullet $<$180,
-Blitz $<$480, Rapid $<$1500, else Classical), mean rating, 200-point rating band,
-white's score (1/0.5/0), day and hour.
-
-\begin{lstlisting}
-clean.groupBy("category").agg(F.count("*").alias("games"),
-        F.round(F.avg("avg_elo"),1).alias("avg_rating"),
-        F.round(F.avg("plies"),1).alias("avg_plies")).orderBy(F.desc("games"))
-spark.sql("""SELECT elo_band, COUNT(*) games, ROUND(AVG(white_score),4) white_score,
-             ROUND(AVG(CASE WHEN result='1/2-1/2' THEN 1.0 ELSE 0.0 END),4) draw_rate
-             FROM games GROUP BY elo_band ORDER BY elo_band""")
-\end{lstlisting}
-
-\begin{table}[H]\centering\small
-\caption{Games by time-control category (DataFrame \texttt{groupBy}/\texttt{agg}).}
+\begin{table}[t]\centering\footnotesize
+\caption{Games by time control (1,385,409 cleaned games)}\label{tab:eda}
 \begin{tabular}{@{}lrrrr@{}}\toprule
-Category & Games & Avg.\ rating & Avg.\ plies & White score\\\midrule
-Blitz & 525,324 & 1615.5 & 69.9 & 0.528\\
-Rapid & 450,210 & 1571.2 & 67.0 & 0.524\\
-Bullet & 372,522 & 1672.7 & 64.2 & 0.522\\
-Classical & 37,353 & 1492.8 & 61.5 & 0.523\\\bottomrule
+Category & Games & Mean rating & Half-moves & Lost on time\\\midrule
+Blitz & 525,324 & 1615.5 & 69.9 & 31.2\%\\
+Rapid & 450,210 & 1571.2 & 67.0 & 16.7\%\\
+Bullet & 372,522 & 1672.7 & 64.2 & 57.3\%\\
+Classical & 37,353 & 1492.8 & 61.5 & 15.3\%\\\bottomrule
 \end{tabular}\end{table}
 
-\begin{table}[H]\centering\small
-\caption{Spark SQL: result and game length by average-rating band
-(bands with fewer than 1,000 games omitted).}
-\begin{tabular}{@{}rrrrr@{}}\toprule
-Rating band & Games & White score & Draw rate & Avg.\ plies\\\midrule
-1000--1199 & 24,333 & 0.534 & 2.8\% & 50.7\\
-1200--1399 & 183,385 & 0.534 & 2.6\% & 58.3\\
-1400--1599 & 461,779 & 0.526 & 2.7\% & 64.3\\
-1600--1799 & 464,907 & 0.525 & 3.5\% & 70.8\\
-1800--1999 & 201,868 & 0.516 & 4.2\% & 73.6\\
-2000--2199 & 43,473 & 0.512 & 4.4\% & 75.3\\
-2200--2399 & 4,398 & 0.519 & 6.3\% & 83.6\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{table}[H]\centering\small
-\caption{Spark SQL: probability that the lower-rated player wins a decisive game.}
-\begin{tabular}{@{}lrr@{}}\toprule
-Rating gap & Decisive games & Underdog win rate\\\midrule
-0--99 & 605,748 & 44.4\%\\
-100--199 & 376,104 & 33.6\%\\
-200--299 & 191,057 & 24.4\%\\
-300--399 & 91,858 & 17.1\%\\
-400+ & 71,974 & 9.9\%\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{table}[H]\centering\small
-\caption{Spark SQL: how games end, per category (share of category).}
-\begin{tabular}{@{}lrrr@{}}\toprule
-Category & Normal & Time forfeit & Rules infraction\\\midrule
-Bullet & 42.7\% & 57.3\% & 0.01\%\\
-Blitz & 68.8\% & 31.2\% & 0.01\%\\
-Rapid & 83.3\% & 16.7\% & 0.02\%\\
-Classical & 84.6\% & 15.3\% & 0.07\%\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.58\linewidth]{top_openings}\hfill
-\includegraphics[width=0.38\linewidth]{upsets}
-\caption{Left: ten most played openings (DataFrame). Right: upset probability by rating gap.}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=0.49\linewidth]{daily_games}\hfill
-\includegraphics[width=0.49\linewidth]{hourly_games}
-\caption{Monthly trend (games per day) and daily cycle (games per UTC hour).}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{ieee_eda}
+\caption{Left: how often the lower-rated player wins a decisive game. Right: share of draws by mean rating (bands with over 1,000 games).}
+\label{fig:eda}
 \end{figure}
 
-\textbf{Other queries} (all saved under \texttt{results/}): most played openings with white
-score (e.g.\ Scandinavian Mieses-Kotroc 60.4\% for white versus Sicilian Bowdler Attack
-43.5\%), top players by games with win rate (one prolific account, \texttt{houdjini},
-scores 85.5\% over 3,594 games at average rating 2231), ECO volume (volumes C and D favour
-white at 54\%), and top terms (castling \texttt{O-O} is the most frequent token).
+\subsection{From games to labelled positions}
+\textbf{Filtering.} We keep games that (i)~ended normally, by mate or resignation; (ii)~had a decisive result;
+(iii)~were played between two players rated 800--1500, which also removes missing ratings; and (iv)~lasted at least 12 half-moves. This
+leaves \textbf{\usedGames{} games}.
 
-\textbf{Observations.}
-\begin{enumerate}\itemsep0pt
-\item Bullet is the fastest and its players are strongest on average (1673), yet 57\% of
-bullet games end on the clock, against 15--17\% for Rapid and Classical.
-\item Game length grows with rating (51 plies at 1000 to 84 at 2200) and so does the
-draw rate (2.8\% $\rightarrow$ 6.3\%): stronger players blunder less.
-\item The Elo model is visible in the data: upset probability falls smoothly with the
-rating gap, from 44\% to 10\%, as the model predicts.
-\item Traffic peaks at 18:00 UTC (94.4k games) and bottoms at 04:00 (23.0k), a 4$\times$
-daily swing; weekends are only slightly busier (24.3k on Sunday vs 22.8k on Thursday).
-\item The RDD counts (Table~2) and DataFrame counts differ slightly
-(e.g.\ Van't Kruijs 41,190 vs 40,808) because the DataFrame numbers are taken after cleaning.
-\end{enumerate}
+\textbf{Replay.} The positions themselves have to be reconstructed. A \texttt{mapPartitions} job replays each game with
+\texttt{python-chess}~\cite{pychess} and keeps every 4th position from half-move 8 on. This skips memorised openings and avoids
+near-identical neighbours. \texttt{mapPartitions} fits because each game is independent: there is no shuffle during the replay. The
+result is \textbf{\positions{} positions} (\posPerGame{} per game), written to Parquet in \featSeconds~s.
 
-%------------------------------------------------------------------
-\section{Analytics Workflow (Part D)}\label{sec:workflow}
-\texttt{part\_d\_pipeline.py} wires the two APIs together exactly as in the required
-workflow; Figure~\ref{fig:wf} shows it with the measured wall time of every stage.
+\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+def expand(rows):              # one partition of games
+  for gid, result, w_elo, b_elo, moves in rows:
+    for ply, board, nxt in sample_positions(moves, 8, 4):
+      yield (gid, ply, int(result == "1-0"), is_test(gid),
+             Vectors.sparse(768, squares(board), ones),
+             Vectors.dense(numeric(board, w_elo, b_elo, ply)))
+positions = spark.createDataFrame(
+    games.repartition(48).rdd.mapPartitions(expand), schema)
+\end{lstlisting}
+\end{minipage}
 
-\begin{figure}[H]\centering
-\begin{tikzpicture}[font=\footnotesize,node distance=0.55cm,
-  st/.style={draw,rounded corners,align=center,minimum width=2.9cm,minimum height=1.35cm,fill=gray!8},
-  arr/.style={-{Stealth},thick}]
-\node[st,fill=green!12] (in) {\textbf{Input data}\\lichess\_games.csv\\1,389,994 rows\\\emph{count: 4.8 s}};
-\node[st,right=of in,fill=sparkorange!20] (rdd) {\textbf{RDD processing}\\textFile $\rightarrow$ filter\\$\rightarrow$ map(parse+validate)\\cache; \emph{6.4 s}};
-\node[st,right=of rdd,fill=blue1!15] (df) {\textbf{DataFrame}\\createDataFrame\\(schema), cache\\\emph{4.5 + 7.2 s}};
-\node[st,right=of df,fill=yellow!20] (out) {\textbf{Analytical output}\\groupBy / agg /\\orderBy $\rightarrow$ CSV\\\emph{3.4 s}};
-\draw[arr] (in)--(rdd); \draw[arr] (rdd)--(df); \draw[arr] (df)--(out);
-\node[below=0.35cm of rdd,xshift=1.5cm,align=center,text width=8cm] {1,385,456 rows survive RDD validation (4,538 rows dropped); 24 partitions; 7 Spark jobs in total};
-\end{tikzpicture}
-\caption{Spark analytics workflow with measured stage times (one local machine).}\label{fig:wf}
-\end{figure}
+\textbf{Features.} Each position becomes 779 features (Table~\ref{tab:feat}): a sparse vector of piece-square indicators, of which at most
+32 are non-zero, and 11 numbers. The code that computes them is shared by training and the bot, so the two cannot disagree. The label is 1
+if White won (\whiteRate{} of positions).
 
-The pipeline's output is the ten opening/time-control combinations (at least 500 games)
-with the highest white score: Barnes Defense in blitz (0.851, 583 games) and
-King's Knight Opening in bullet (0.734) lead; such lines are mostly played at lower
-ratings (mean 1328 for the Barnes Defense games), where one-sided results are common. The dataflow shows the usual Spark trade-off:
-the expensive steps are the ones that touch Python objects. Parsing in the RDD stage
-(6.4~s) runs the \texttt{csv} module row by row, and turning the RDD into a DataFrame
-(4.5 + 7.2~s) serialises 1.39M Python tuples into the JVM. Once the data is a cached
-DataFrame, the whole analysis takes 3.4~s, because it runs in the JVM with
-Catalyst-optimised physical plans (\texttt{HashAggregate} $\rightarrow$ \texttt{Exchange}
-$\rightarrow$ \texttt{HashAggregate} with a partial aggregation before the shuffle).
-
-%------------------------------------------------------------------
-\section{Streaming (Part E)}\label{sec:stream}
-Part E was implemented three times, each step closer to a production stream:
-(i)~a socket feed processed with both the classic DStream API and Structured Streaming,
-(ii)~a Kafka topic carrying 200,000 replayed games with their original timestamps, and
-(iii)~a Kafka topic fed \emph{live} by games finishing on lichess.org.
-All three ran on Linux (WSL2), where Structured Streaming's checkpointing works natively.
-
-\subsection{Socket feed: DStream and Structured Streaming}
-\textbf{Source.} A producer thread acts as the Lichess game feed: it listens on a local TCP
-socket and pushes one burst of 10,000 tab-separated game records every 3 seconds,
-20 bursts in total (200,000 games, 20$\times$ the required 10k).
-
-\textbf{Processing.} Spark cuts the feed into 3-second micro-batches. For every batch we
-(i)~\emph{count the records} and summarise white/black wins, draws and mean rating, and
-(ii)~keep running totals per termination type (stateful aggregation). The DStream job
-(\texttt{part\_e\_streaming.py}) also keeps a sliding 9-second window per termination type
-(\texttt{reduceByKeyAndWindow}); the Structured Streaming job
-(\texttt{part\_e\_structured\_streaming.py}) uses \texttt{foreachBatch} for (i) and a
-complete-mode \texttt{groupBy} for (ii). Each Structured Streaming query opens its own socket
-connection, so the producer waits for both queries and sends every burst to each.
-
-\begin{table}[H]\centering\small
-\caption{Selected micro-batches of the socket feed. Both APIs produced identical numbers for
-all 20 batches (\texttt{results/e\_stream\_batches.csv}, \texttt{results/e\_ss\_batches.csv}).}
-\begin{tabular}{@{}rrrrrr@{}}\toprule
-Batch & Records & White wins & Black wins & Draws & Mean rating\\\midrule
-1 & 10,000 & 5,199 & 4,482 & 319 & 1628.0\\
-2 & 10,000 & 5,072 & 4,599 & 329 & 1628.5\\
-9 & 10,000 & 5,169 & 4,536 & 295 & 1591.0\\
-18 & 10,000 & 5,113 & 4,588 & 299 & 1609.4\\
-20 & 10,000 & 5,132 & 4,585 & 283 & 1615.1\\\midrule
-\textbf{Total (20 batches)} & \textbf{200,000} & & & &\\\bottomrule
+\begin{table}[t]\centering\footnotesize
+\caption{Engineered features per position}\label{tab:feat}
+\begin{tabular}{@{}lrp{4.7cm}@{}}\toprule
+Group & Count & Content\\\midrule
+Board & 768 & Is this piece on this square? 6 piece types $\times$ 2 colours $\times$ 64 squares, binary\\
+Ratings & 3 & White, Black, and their difference\\
+Material & 1 & White minus Black in pawns (1, 3, 3, 5, 9)\\
+Time & 1 & Half-move number\\
+State & 2 & Side to move, side to move in check\\
+Castling & 4 & King and queen side, for each colour\\\bottomrule
 \end{tabular}\end{table}
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.49\linewidth]{ss_batches}\hfill
-\includegraphics[width=0.49\linewidth]{stream_running}
-\caption{Left: records counted per Structured Streaming micro-batch. Right: running totals by
-termination type; after 200,000 games: Normal 134,978, Time forfeit 64,968, Rules infraction 54.}
-\end{figure}
+\textbf{Split.} A hash of the game id sends 20\% of \emph{games} to the test set: \trainPos{} training and \testPos{} test
+positions. Splitting by position would leak, because positions of one game are very similar and share the label.
 
-\textbf{Results.} Both APIs processed all 200,000 records in 20 non-empty batches spaced
-3~s apart, with none lost (wall time 77.0~s DStream, 76.3~s Structured Streaming).
-Per-batch statistics are stable (white wins 50.7--52.7\%, mean rating 1591--1630) because
-the replay order is chronological; the running termination mix converges to
-67.5\% Normal / 32.5\% Time forfeit, close to the 1.39M-game figures of
-Section~\ref{sec:df} (67.0\% / 33.0\%). When the producer closes the socket, the DStream
-receiver logs reconnection errors while the last batches drain; these are expected and
-lose no data. The socket source keeps no replayable log, however: a record that arrives
-while a query is down is gone. Kafka fixes that.
+\section{Spark ML Pipeline and Tuning}
+Every model except Naive Bayes is a Spark ML \texttt{Pipeline}: \texttt{StandardScaler} on the numeric features,
+\texttt{VectorAssembler} to join them with the board vector (779 features), and the classifier. Bernoulli Naive Bayes needs
+binary inputs and uses the 768 board features only. The scaler is fitted inside the pipeline, so in cross-validation it
+never sees the validation fold.
 
-\subsection{Kafka: a replayable stream with event time}
-\begin{figure}[H]\centering
-\begin{tikzpicture}[font=\footnotesize,node distance=0.5cm,
-  st/.style={draw,rounded corners,align=center,minimum height=1.3cm,fill=gray!8},
-  arr/.style={-{Stealth},thick}]
-\node[st,fill=green!12,text width=3.0cm] (src) {\textbf{stream\_producer.py}\\replay: 2014 CSV at a fixed rate\\live: lichess.org API};
-\node[st,right=of src,fill=yellow!20,text width=2.4cm] (k) {\textbf{Kafka topic}\\4 partitions\\(KRaft broker)};
-\node[st,right=of k,fill=sparkorange!20,text width=5.6cm,align=left] (sp) {\textbf{Structured Streaming} (\texttt{part\_e\_kafka\_streaming.py})\\
-q1 per batch: counts, reservoir sample, Bloom filter\\
-q2 event-time windows + watermark\\
-q3 running totals (complete mode)};
-\draw[arr] (src)--node[above]{JSON}(k); \draw[arr] (k)--node[above,align=center]{$\le$10k\\/batch}(sp);
-\end{tikzpicture}
-\caption{The Kafka pipeline. Three independent queries read the same topic.}\label{fig:kafka}
-\end{figure}
+The central part of the code (\texttt{endsem\_train.py}) is:
 
-\textbf{Back-pressure.} The replay producer published the same 200,000 games as one JSON
-message each, at 4,000 games/s (all sent in 50~s). Spark read the topic with
-\texttt{maxOffsetsPerTrigger}~=~10,000 and a 3-second trigger, so the burst waited in Kafka
-instead of overloading a batch: 21 batches of at most 10,000 records, a mean batch time of
-0.46~s, and about 25,000 rows/s processed while a batch ran. All 200,000 records arrived; the
-final running totals equal those of the socket runs exactly.
+\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+scaler = StandardScaler(inputCol="numeric",
+           outputCol="num_scaled", withMean=True)
+join = VectorAssembler(outputCol="features",
+           inputCols=["board", "num_scaled"])
+lr = LogisticRegression(maxIter=100)
+pipe = Pipeline(stages=[scaler, join, lr])
+grid = (ParamGridBuilder()
+  .addGrid(lr.regParam, [0.0, 1e-5, 1e-4, 1e-3])
+  .addGrid(lr.elasticNetParam, [0.0, 0.5]).build())
+cv = CrossValidator(estimator=pipe, numFolds=3,
+       estimatorParamMaps=grid, evaluator=auc)
+best = cv.fit(cv_df)
+\end{lstlisting}
+\end{minipage}
 
-\textbf{Event time and watermark.} Every message carries the game's real UTC start time.
-Query q2 counts games per one-hour \emph{event-time} window and time-control category, with a
-two-hour watermark so that Spark can finalise old windows and drop their state. The replay
-covered 31~December 2013 to 10~January 2014 and produced 907 window rows; no record was later than the watermark,
-because the dump is in time order (Figure~\ref{fig:kwin}). The daily cycle of
-Section~\ref{sec:df} reappears, now computed incrementally by a stream.
+We compare five algorithms with different inductive biases: logistic regression (LR), a multilayer perceptron (MLP), a random forest
+(RF), gradient-boosted trees (GBT) and Bernoulli Naive Bayes (NB). Hyper-parameters are chosen by
+\texttt{CrossValidator} with 3 folds and the area under the ROC curve (Table~\ref{tab:tune}), and the best setting is refitted on a larger
+sample. Every grid ran on 100,000 to 150,000 rows.
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.49\linewidth]{kafka_replay_batches}\hfill
-\includegraphics[width=0.49\linewidth]{kafka_replay_windows}
-\caption{Kafka replay. Left: records and processing time per micro-batch. Right: games per
-one-hour event-time window and category.}\label{fig:kwin}
-\end{figure}
+\begin{table}[t]\centering\footnotesize
+\caption{Parameter grids and the chosen settings}\label{tab:tune}
+\TuneTable\NBnote
+\end{table}
 
-\textbf{Sampling and filtering in the stream.} Two stream-mining structures are kept across
-batches. \emph{Sampling:} every record gets a random key and the 2,000 records with the
-smallest keys seen so far are kept (bottom-$k$ sampling, equivalent to a reservoir sample),
-so memory stays constant however long the stream runs. \emph{Filtering:} a Bloom filter
-($m$~=~958,505 bits, $k$~=~7 hash functions by double hashing, sized for 100,000 players at a
-1\% false-positive rate) answers ``has this player been seen before?'' for every player in
-every batch.
+\textbf{Training rows.} LR and NB were fitted on 3.0M rows, the MLP and the tree ensembles on 0.3M. With a 6~GB heap, an MLP
+fit on 1M rows ran out of memory and took the JVM down with it, so each heavy model now runs in its own process on a smaller
+sample. Section~\ref{sec:eval} checks that this does not decide the comparison.
 
-\begin{table}[H]\centering\small
-\caption{Stream mining on the 200,000-game Kafka replay.}
-\begin{tabular}{@{}lrr@{}}\toprule
-Quantity & Estimate & Exact\\\midrule
-Normal / Time forfeit share (2,000-game sample) & 68.2\% / 31.8\% & 67.5\% / 32.5\%\\
-Distinct players (sum of Bloom ``new'' answers) & 11,607 & 11,607\\\bottomrule
-\end{tabular}\end{table}
+\section{Model Evaluation and Comparison}\label{sec:eval}
+All models are scored on the same \testEval{} positions, a random subset of the test set from games never used in training. We
+report AUC (ranking quality, independent of a threshold), accuracy and log-loss (quality of the
+probabilities, which matters because the bot uses them)\ifdefined\CMtab, and precision, recall and F1 with a White win as the positive class\fi.
+Four baselines show how much of the result is trivial (Table~\ref{tab:models}, Fig.~\ref{fig:models}).
 
-The 1\% sample estimates the termination mix to within 0.7 percentage points. The Bloom filter made no false-positive error here, because 11,607 players fill only 12\% of its design capacity; its memory is fixed at 117~KB, whereas an exact set grows with every new player.
+\begin{table*}[t]\centering\footnotesize
+\caption{Test performance on positions from unseen games. Upper block: baselines. Lower block: tuned MLlib models.}\label{tab:models}
+\ModelTable\NBnote
+\end{table*}
 
-\subsection{Live lichess.org feed}
-In live mode the producer asks the public Lichess API for the games currently on its TV
-channels (\texttt{/api/tv/\{channel\}}, up to 30 standard games for each of six channels),
-follows them with \texttt{/api/stream/games/\{id\}}, and publishes each game to Kafka the
-moment it ends (mate, resignation, draw, or time-out; aborted games are skipped). The list
-is refreshed every minute. The Spark job is unchanged except for one-minute windows, a
-two-minute watermark and a 5-second trigger.
-
-\begin{table}[H]\centering\small
-\caption{Live run, 2026-11-22, 08:55--09:05 UTC: games finished on lichess.org,
-by category (\texttt{results/e\_kafka\_live\_*.csv}).}
-\begin{tabular}{@{}lrrr@{}}\toprule
-Category & Games & Share & Mean rating\\\midrule
-Bullet & 210 & 87.1\% & 2455\\
-Blitz & 18 & 7.5\% & 2501\\
-Rapid & 8 & 3.3\% & 2168\\
-Classical & 5 & 2.1\% & 1765\\\midrule
-\textbf{Total} & \textbf{241} & & \\\bottomrule
-\end{tabular}\end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.7\linewidth]{kafka_live_windows}
-\caption{Live feed: games finished per one-minute event-time window.}
-\end{figure}
-
-\textbf{Results.} In the 10-minute run 241 real games ended on the followed channels, about
-24 per minute, and every one was processed (97 non-empty batches,
-0 records dropped by the watermark). 47.7\% ended on the clock,
-against 33\% in the 2014 data, and the mean rating is far higher: Lichess TV shows the strongest players in
-fast games, so this sample is not representative of all of Lichess. The point is the pipeline. The same
-producer, topic and Spark job handle historic and live data, and the Bloom filter and sample run unchanged
-(246 distinct players, sample of 200 games).
-
-%------------------------------------------------------------------
-\section{Scaling on a Spark Standalone Cluster}\label{sec:cluster}
-Parts B--E run in local mode, where the driver and executors are threads of one JVM. To see
-how the work spreads over executors, we started a Spark Standalone cluster: one master and
-eight worker processes (2 cores and 1.6~GB each), every one a separate JVM that talks to the
-master and to the others over the network, as on a multi-machine cluster.
-\texttt{part\_f\_cluster\_benchmark.py} then runs the same two jobs over the full 1.39M-game
-CSV with 1, 2, 4 and 8 executors (\texttt{spark.cores.max}); each time is the best of two runs.
-The \emph{RDD job} parses every line in Python and counts move tokens and openings
-(\texttt{flatMap}, \texttt{reduceByKey}); the \emph{DataFrame job} reads with a schema, casts
-and cleans, groups by opening and time control, and explodes the move text into tokens.
-
-\begin{table}[H]\centering\small
-\caption{Wall time on the Standalone cluster (best of two runs; all runs in
-\texttt{results/f\_cluster\_benchmark\_runs.csv}). Speed-up is relative to one executor.}
-\begin{tabular}{@{}rrrrrr@{}}\toprule
-Executors & Cores & RDD job (s) & Speed-up & DataFrame job (s) & Speed-up\\\midrule
-1 & 2 & 28.0 & 1.00 & 5.9 & 1.00\\
-2 & 4 & 14.5 & 1.93 & 3.8 & 1.55\\
-4 & 8 & 9.2 & 3.04 & 2.4 & 2.46\\
-8 & 16 & 7.6 & 3.68 & 2.4 & 2.46\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.8\linewidth]{cluster_scaling}
-\caption{Scaling with the number of executors (2 cores each). The dashed line is ideal linear speed-up.}
-\end{figure}
-
-\textbf{Observations.} The RDD job, which spends its time in per-row Python code, scales
-almost perfectly from one to two executors (1.93$\times$, 96\% efficiency) and reaches
-3.7$\times$ on eight. The DataFrame job is already 4.7$\times$ faster than the RDD job on a
-single executor and stops improving after four: with only 2.4~s of work left, the fixed costs
-of scheduling, the shuffle and reading one 559~MB file from one disk dominate (Amdahl's law).
-The last doubling also gains less because 16 executor cores share a 20-thread laptop with the
-driver and the operating system, and 8 of its 14 physical cores are slower efficiency cores.
-The first run of each configuration was slower (JVM warm-up and a cold file cache), which is
-why the best of two runs is reported.
-
-%------------------------------------------------------------------
-\section{End-Semester Project: a Low-Elo Chess Bot with Spark MLlib}\label{sec:endsem}
-The first part of this report applies Spark to descriptive analytics and streaming. This section
-extends the same data and infrastructure into a machine-learning project: learn from millions of
-real games how amateurs' positions turn into wins, and use that to build a chess bot that plays
-at a modest level.
-
-\subsection{Problem definition and motivation}
-\textbf{Problem.} Given a chess position and the ratings of the two players, predict the
-probability that White wins; then use this learned \emph{evaluation function}, together with a
-shallow game-tree search, to choose moves for a bot that plays like an amateur.
-
-\textbf{Motivation.} Standard chess engines are far stronger than any human, so they are poor
-sparring partners and poor models of how people actually play. A weaker, human-like bot is useful
-for training beginners and for studying amateur behaviour. The task also suits Spark: the
-training data is millions of positions, building them means replaying hundreds of thousands of
-games, and the models must be compared and tuned at scale.
-
-\textbf{Objectives.}
-(O1)~build a large labelled dataset of positions from real amateur games with Spark;
-(O2)~engineer features and build a Spark ML pipeline;
-(O3)~train, tune and compare several MLlib algorithms against simple baselines;
-(O4)~deploy the best model as the evaluator of an alpha-beta search bot;
-(O5)~evaluate the bot by a tournament and by agreement with human moves;
-(O6)~measure scalability and execution time of each stage.
-
-\subsection{Literature survey}
-\begin{table}[H]\centering\footnotesize
-\caption{Related work (details to be checked against the original papers before submission).}
-\begin{tabular}{@{}p{3.2cm}p{2.7cm}p{3.7cm}p{5.2cm}@{}}\toprule
-Paper & Dataset & Method & Findings\\\midrule
-McIlroy-Young, Sen, Kleinberg, Anderson. \emph{Aligning Superhuman AI with Human Behavior: Chess as a Model System.} KDD 2020 & Millions of Lichess games, grouped by player rating & ``Maia'': deep residual networks trained to predict the human move, one model per rating band & Predicts human moves better than strong engines do (about half of the moves at each skill level), and the models capture skill-dependent behaviour\\
-Lai. \emph{Giraffe: Using Deep Reinforcement Learning to Play Chess.} arXiv:1509.01549, 2015 & Positions from self-play and game databases & Neural-network evaluation trained with temporal-difference learning, combined with search & A learned evaluation without hand-written chess knowledge reached roughly International-Master strength (as reported)\\
-Samuel. \emph{Some Studies in Machine Learning Using the Game of Checkers.} IBM J.\ Res.\ Dev.\ 3(3), 1959 & Recorded games and self-play & Learns the weights of an evaluation polynomial; uses minimax search & A program can learn a useful evaluation from experience and eventually play better than its author\\
-Knuth and Moore. \emph{An Analysis of Alpha-Beta Pruning.} Artificial Intelligence 6(4), 1975 & Analytical, no dataset & Alpha-beta pruning of minimax game trees & Pruning gives the same result as full minimax while examining far fewer positions; with good move ordering the search can go about twice as deep\\
-Meng et al. \emph{MLlib: Machine Learning in Apache Spark.} JMLR 17(34), 2016 & Benchmarks on large datasets & Distributed implementations of classification, regression and clustering plus the Pipelines API & Scalable training and tuning of standard models on a cluster, with a uniform API for feature transformers and estimators\\\bottomrule
-\end{tabular}\end{table}
-\textbf{Synthesis.} Samuel and Giraffe show that an evaluation can be \emph{learned} instead
-of hand-written; Knuth and Moore explain why a shallow search over such an evaluation is cheap;
-Maia shows that matching \emph{human} moves is a different goal from being strong, and that
-amateur games are a rich training signal. Maia and Giraffe use deep networks and heavy compute.
-We take the opposite end of the design space: simple models that Spark MLlib can train and tune
-at scale on a laptop, compared against each other and against trivial baselines, plugged into a
-search that is cheap enough to run in plain Python.
-
-\subsection{Data collection and preprocessing}
-\textbf{Acquisition.} We extended the data from two to six monthly Lichess dumps (January to
-June 2014; \texttt{scripts/fetch\_more\_months.sh}), parsed with \texttt{parse\_pgn.py} into one
-CSV of \textbf{4,862,872 games} (1.96~GB, no duplicate ids). The parts of this report before this
-section use only the first two months.
-
-\textbf{Filtering (Spark DataFrame).} We keep games that
-(i)~ended normally (\texttt{termination = Normal}: mate, resignation or agreed draw), because a
-game lost on the clock says little about the position, (ii)~have a decisive result (draws are
-only 3.2\% of games and would turn the label into three classes), (iii)~were played between two
-players rated 800--1500 (our ``low-Elo'' population; games with a missing rating fail this test
-and are dropped), and (iv)~lasted at least 12 half-moves. This leaves \textbf{575,245 games}.
-
-\textbf{Replay in Spark.} A position is not stored in the data, only the moves. A
-\texttt{mapPartitions} job replays every game with the \texttt{python-chess} library on all
-cores and samples every 4th position from half-move 8 onwards (skipping the memorised opening
-moves and avoiding near-duplicate neighbouring positions). The result is
-\textbf{7,654,150 labelled positions} (13.3 per game), produced in 206~s on 24 cores and stored as
-Parquet.
-
-\textbf{Features and label.} Each position becomes 768 binary piece-square indicators (6 piece
-types $\times$ 2 colours $\times$ 64 squares) plus 11 numbers: both ratings, their difference,
-the half-move number, the material balance in pawn units, side to move, whether the side to
-move is in check, and the four castling rights (module \texttt{chess\_features.py}, shared by
-training and the bot so both see identical features). The label is 1 if White won (52.05\% of
-positions).
-
-\textbf{Train/test split.} A hash of the game id puts 20\% of \emph{games} in the test set, so
-no game contributes positions to both sides: 6,121,278 training and 1,532,872 test positions.
-Splitting by position instead would leak, because positions of one game are highly similar.
-
-\subsection{Spark ML pipeline and parameter tuning}
-Every model is a Spark ML \texttt{Pipeline}: \texttt{StandardScaler} on the numeric features
-$\rightarrow$ \texttt{VectorAssembler} (board and scaled numbers, 779 features) $\rightarrow$
-estimator. Hyper-parameters are chosen by \texttt{CrossValidator} (3 folds, metric: area under
-the ROC curve) over a \texttt{ParamGrid}, and the best setting is refitted on a larger training sample.
-
-\begin{table}[H]\centering\small
-\caption{Parameter grids and the setting chosen by cross-validation.}
-\begin{tabular}{@{}p{3.5cm}p{6.2cm}p{4.2cm}@{}}\toprule
-Algorithm & Grid searched & Best\\\midrule
-Logistic regression & regParam $\{0, 10^{-5}, 10^{-4}, 10^{-3}\}$ $\times$ elasticNet $\{0, 0.5\}$ & regParam $10^{-3}$, elasticNet 0.5\\
-Naive Bayes (Bernoulli) & smoothing $\{0.1, 0.5, 1, 2\}$ & 0.1\\
-Multilayer perceptron & hidden layers $\{[32], [64], [128, 32]\}$, 40 iterations & one hidden layer of 32\\
-Random forest & trees $\{20, 40\}$ $\times$ max depth $\{6, 10\}$ & 40 trees, depth 10\\
-Gradient-boosted trees & max depth $\{3, 5\}$, 20 iterations & depth 5\\\bottomrule
-\end{tabular}\end{table}
-
-\textbf{Sample sizes.} Cross-validation used 150,000 rows (logistic regression, Naive Bayes) or
-100,000 rows (the others). The final fits used 3.0M rows for logistic regression and Naive
-Bayes but only 300,000 rows for the MLP and the two tree ensembles: with a 6~GB Spark heap on a
-7.8~GB machine, an MLP fit on 1M rows ran out of memory and took the JVM down with it, so
-each heavy model now runs in its own process on a smaller sample. This limits how fairly the
-models can be compared, which we address below.
-
-\subsection{Model evaluation and comparative analysis}
-All models are scored on the same 1,000,191 held-out test positions (a random subset of the
-1.53M, from games never seen in training).
-
-\begin{table}[H]\centering\small
-\caption{Test performance (positions from unseen games). AUC = area under the ROC curve.}
-\begin{tabular}{@{}lrrrrr@{}}\toprule
-Model & Train rows & Test AUC & Accuracy & Log-loss & Fit (s)\\\midrule
-Baseline: always predict White wins & --- & 0.500 & 0.520 & 0.692 & ---\\
-Baseline: rating difference only & 3.0M & 0.643 & 0.599 & 0.659 & 5\\
-Baseline: material balance only & 3.0M & 0.773 & 0.687 & 0.553 & 2\\
-Baseline: rating diff.\ + material + side to move & 3.0M & 0.801 & 0.714 & 0.533 & 2\\\midrule
-Logistic regression (tuned) & 3.0M & \textbf{0.811} & 0.723 & 0.521 & 20\\
-Multilayer perceptron (tuned) & 0.3M & 0.810 & \textbf{0.724} & \textbf{0.518} & 34\\
-Gradient-boosted trees (tuned) & 0.3M & 0.808 & 0.719 & 0.525 & 14\\
-Random forest (tuned) & 0.3M & 0.785 & 0.708 & 0.621 & 9\\
-Naive Bayes (Bernoulli) & 3.0M & 0.513 & 0.627 & 0.646 & 1\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.78\linewidth]{endsem_models}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{ieee_models}
 \caption{Test AUC of the baselines (grey) and the MLlib models (blue).}
+\label{fig:models}
+\end{figure}
+\ConfusionFloat
+
+\textbf{The best models agree.} LR (\aucLR), the MLP (\aucMLP) and GBT (\aucGBT) are practically tied, with about 72\%
+accuracy against \majAcc{} for the majority class.\ConfusionText
+
+\textbf{Most of the signal is material and ratings.} Three numbers already give AUC \aucBase{} and \accBase{} accuracy. The
+full feature set adds only \aucGain{} AUC and \accGain{} accuracy points. Who is ahead in material and who is better rated
+explains most of what one position reveals about the result.
+
+\textbf{The comparison holds at equal size.} The MLP and the trees saw ten times fewer rows than LR. But LR trained on only
+250,000 rows already reaches AUC \aucSmall{} (Table~\ref{tab:rows}), level with the MLP and at least as good as
+the trees. Non-linear models bring no gain here, and more rows add almost nothing. The limit is the information in the
+features and the noise in the labels.
+
+\textbf{The weaker models.} RF (\aucRF) averages depth-limited trees that each split on a few of 779 mostly zero features, while
+additive models use all of them. NB \NBtext.
+
+\textbf{Game phase.} Accuracy of LR rises from \accOpening{} at half-moves 8--19 to \accMiddle, \accLate{} and finally \accEnd{}
+from half-move 60 on (Fig.~\ref{fig:phase}, left). Early positions are close to balanced, and an amateur can still throw
+away any advantage, which bounds what any model can reach from a single position.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{ieee_phase_rows}
+\caption{Left: accuracy of logistic regression by half-move. Right: its training time against the number of rows.}
+\label{fig:phase}
 \end{figure}
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.42\linewidth]{endsem_phase}
-\caption{Accuracy of the logistic-regression evaluator by game phase.}
+\section{From Model to Bot}
+\subsection{Deployment and search}
+A Spark job per position would take milliseconds, and a search visits thousands of positions per move. Training therefore happens in Spark
+and inference in NumPy: the LR weights and the scaler are exported to JSON, and the exported model reproduces Spark's
+probabilities on 300 test positions to within $2.2\times10^{-16}$.
+
+The bot runs negamax with alpha-beta pruning~\cite{alphabeta} to a fixed depth of 1 to 3 half-moves, trying captures first. A leaf is worth
+$P(\text{side to move wins})$ with both ratings set to 1200. If a child position is worth $v$ to the opponent it is worth $1-v$ to us,
+\begin{equation}
+V_d(s)=\max_{m}\bigl(1-V_{d-1}(s\cdot m)\bigr),\qquad V_0(s)=P(\text{win}\mid s).
+\end{equation}
+Stalemate is worth 0.5. Checkmate gets a score outside $[0,1]$ that depends on the remaining depth, so that a mate always beats a merely
+good position and a quick mate beats a slow one. Unit tests check the search against plain minimax and on mate-in-one
+positions.
+
+The bot is weak on purpose. One dial is depth. The other is a margin of 0.02: it picks at random among all moves within 0.02 of the
+best. There is no quiescence search, so like a human it misjudges positions in the middle of an exchange.
+
+\subsection{Tournament}
+A Spark job plays a round-robin of six players, one game per task: a random mover, a material-counting evaluation at depths 1 and
+2, and the learned evaluation at depths 1 to 3. Each pairing plays \tPairGames{} games, \tGames{} in all. Games start with four random
+half-moves, and a game unfinished after 160 half-moves is decided by material (a lead of three pawns wins, otherwise a draw).
+Elo is fitted to the results with the random mover fixed at 0, so it is not comparable with human ratings. \SearchNote
+
+\begin{table*}[t]\centering\footnotesize
+\caption{Round-robin of \tGames{} games. Right part: score (\%) of the row player against the column player, \tPairGames{} games per pair}\label{tab:tour}
+\TournamentTable
+\end{table*}
+
+\textbf{Depth dominates strength} (Table~\ref{tab:tour}). With the learned evaluation, depth 2 scores \depthTwo{} against depth 1, and depth 3
+scores \depthThree{} against depth 2. \textbf{The evaluation matters less.} Against material counting at the same depth the learned
+evaluation scores \mlOne{} at depth 1 and \mlTwo{} at depth 2, with a standard error of about \pairSE{} points: it is
+\mateVerdict. This matches Section~\ref{sec:eval}, where material and ratings carried most of the signal. \tAdj{} of the games reached
+the move limit and were decided by material\tAdjMeaning.
+
+\subsection{Agreement with human moves}
+For \agreeN{} test positions we ask whether the bot's move is the one the real 800--1500 player chose (top-1), or
+whether that move is among its best three (top-3). A random legal move is the baseline (Table~\ref{tab:agree}, Fig.~\ref{fig:bot}).
+
+\begin{table}[t]\centering\footnotesize
+\caption{How often the bot's choice matches the human move}\label{tab:agree}
+\AgreeTable
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{ieee_bot}
+\caption{Left: tournament Elo relative to the random mover. Right: agreement with the human move. m = material only, ml = learned evaluation, digit = depth.}
+\label{fig:bot}
 \end{figure}
 
-\textbf{Observations.}
-\begin{enumerate}\itemsep0pt
-\item \textbf{The best models agree.} Logistic regression, the MLP and gradient-boosted trees
-all reach AUC $\approx 0.81$ and about 72\% accuracy, 20 points above the 52\% majority rate.
-\item \textbf{Most of the signal is material and ratings.} Three numbers (rating difference,
-material balance, side to move) already give AUC 0.801 and 71.4\% accuracy. The 768 piece-square
-features add only $+0.010$ AUC and $+0.9$ accuracy points. In this population, who is ahead in
-material and who is better rated explains most of what a position tells us; the rest is
-placement information that simple models capture only weakly.
-\item \textbf{Size-matched, the linear model is not beaten.} The MLP and the tree models saw
-300,000 rows, logistic regression 3.0M, so the table alone is not like-for-like. But logistic
-regression trained on only 250,000 rows already reaches AUC 0.8104 (Section~\ref{sec:endsem-scale}),
-so at comparable size it is on par with the MLP (0.810) and ahead of gradient-boosted trees
-(0.808) and the forest (0.785). Non-linear models bring no gain here, and ten times more data adds
-almost nothing for logistic regression (0.8104 $\rightarrow$ 0.8109 from 0.25M to 2M rows): the limit is the
-information in the features and the noise in the labels, not the amount of data.
-\item \textbf{Random forest} is weaker (0.785): depth-limited trees on 779 mostly-zero binary
-features split on a few squares, whereas additive models use all of them.
-\item \textbf{Naive Bayes is at chance} (0.513). It sees only the board and treats every
-piece-square as independent given the winner, which discards the material and rating
-information that carries the signal. It is the one model that does not fit this problem.
-\item \textbf{Accuracy grows through the game:} 61.7\% in the opening (half-moves 8--19),
-67.4\% in the middlegame, 75.6\% late in the middlegame and 85.5\% in the endgame, as expected
-since outcomes are decided later in the game.
-\item \textbf{The ceiling is low because the labels are noisy.} A 1200-rated player can throw
-away any position later in the game, so AUC 0.81 from a single position is a reasonable result
-and not a failure.
-\end{enumerate}
+Here the learned evaluation does help. At depth 2 it picks the human move \topOneLearn{} of the time against \topOneMat{} for
+material alone, and has it in its top three \topThreeLearn{} against \topThreeMat{}. The top-3 gain of \topThreeGain{}
+points is far larger than the sampling error of about one point. The learned evaluation makes the bot more human-like,
+which is the goal for a low-Elo bot. For comparison, Maia reports about 46--52\% top-1~\cite{maia} with deep networks trained for exactly this task, on other positions.
 
-\subsection{From model to bot}
-\textbf{Exporting the model.} Calling Spark for every position the search visits would take
-milliseconds each, so training happens in Spark and inference in plain NumPy. The logistic
-regression (779 weights, intercept, scaler mean and scale) and the MLP are exported to JSON; the
-exported models reproduce Spark's predictions on 300 test positions to within $2.2\times10^{-16}$.
+\section{Streaming Analysis}
+\textbf{Three sources, one result.} We process a feed of 200,000 games three ways: from a socket with the classic DStream
+API~\cite{dstreams}, from the same socket with Structured Streaming~\cite{structured}, and from a Kafka~\cite{kafka} topic. The
+socket producer sends 10,000 games every 3 seconds; each micro-batch computes the record count, results and mean rating, plus running totals
+per termination type. All three processed every record and end with identical totals (Normal 134,978, time
+forfeit 64,968, rules infraction 54). Wall time was \dstreamWall~s with DStreams and \sstreamWall~s with Structured Streaming,
+set by the 3-second arrival rate. A socket keeps no log, so a record that arrives while the query is down is
+lost. Kafka removes this weakness.
 
-\textbf{Search.} The bot (\texttt{endsem\_bot.py}) runs negamax with alpha-beta pruning to a
-fixed \emph{depth} (1--3 half-moves), ordering captures first. A leaf is valued by the learned
-evaluator, $P(\text{side to move wins})$, with the rating features set to 1200 for both
-sides; checkmate and stalemate are scored exactly. There is no quiescence search, so the bot
-suffers a horizon effect, much as a human does.
+\textbf{Back-pressure.} The Kafka producer publishes 4,000 games/s. Spark reads at most 10,000 records per
+3-second trigger (\texttt{maxOffsetsPerTrigger}), so a burst waits in Kafka and does not overload a batch. The run took 21
+batches with a mean processing time of 0.46~s, far below the trigger (Fig.~\ref{fig:kafka}, left).
 
-\textbf{Playing weakly on purpose.} The bot has two dials: \emph{depth}, and a \emph{margin}
-(0.02): it picks at random among all moves whose value is within the margin of the best. A depth-1
-or depth-2 bot grabs free pieces but misses deeper tactics. The bot is playable in a terminal
-(\texttt{python endsem\_bot.py play --depth 2}).
+\textbf{Event time.} Each message carries the real start time of its game. A query counts games per one-hour event-time
+window and time control, with a two-hour watermark that lets Spark finalise old windows and drop their state. It emitted
+907 window rows and recovers the daily cycle of the traffic incrementally (Fig.~\ref{fig:kafka}, right).
 
-\subsection{Bot evaluation}
-\textbf{Tournament.} A Spark job plays a round-robin of six players (random mover; material-only
-evaluation at depth 1 and 2; learned evaluation at depth 1, 2 and 3), 20 games per colour per
-pairing, 600 games in all, one game per Spark task. Games start with four random half-moves; a
-game still unfinished after 160 half-moves is decided by material (a lead of 3 pawns or more
-wins, otherwise a draw). Elo is fitted from the results with the random mover fixed at 0.
+\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+games = (spark.readStream.format("kafka")
+  .option("subscribe", topic)
+  .option("maxOffsetsPerTrigger", 10000).load() ...)
+windows = (games.withWatermark("event_time", "2 hours")
+  .groupBy(window("event_time", "1 hour"),
+           "category").count())
+\end{lstlisting}
+\end{minipage}
 
-\begin{table}[H]\centering\small
-\caption{Round-robin results (600 games). Elo is relative to the random mover only; it is not
-calibrated against rated humans.}
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Player & Games & Points & Score (\%) & Elo vs random\\\midrule
-learned eval, depth 3 & 200 & 195.5 & 97.8 & +866\\
-learned eval, depth 2 & 200 & 140.0 & 70.0 & +593\\
-material only, depth 2 & 200 & 137.0 & 68.5 & +580\\
-learned eval, depth 1 & 200 & 61.5 & 30.8 & +271\\
-material only, depth 1 & 200 & 60.5 & 30.2 & +267\\
-random mover & 200 & 5.5 & 2.8 & 0\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{table}[H]\centering\small
-\caption{Head-to-head score (\%) of the row player against the column player (both colours,
-40 games per cell). Names: m1/m2 = material only, ml1/ml2/ml3 = learned evaluation, depth 1/2/3.}
-\begin{tabular}{@{}lrrrrrr@{}}\toprule
- & random & m1 & m2 & ml1 & ml2 & ml3\\\midrule
-random & --- & 6 & 2 & 5 & 0 & 0\\
-m1 & 94 & --- & 2 & 51 & 2 & 1\\
-m2 & 98 & 98 & --- & 95 & 48 & 5\\
-ml1 & 95 & 49 & 5 & --- & 4 & 1\\
-ml2 & 100 & 98 & 52 & 96 & --- & 4\\
-ml3 & 100 & 99 & 95 & 99 & 96 & ---\\\bottomrule
-\end{tabular}\end{table}
-
-\textbf{Findings.} (i)~\textbf{Depth dominates strength}: each extra half-move of search wins
-at least 95\% of games (ml2 beats ml1 96\%, ml3 beats ml2 96\%). (ii)~\textbf{The learned
-evaluation is not measurably stronger than counting material}: at equal depth the two split the games
-(ml1 vs m1: 49\%, ml2 vs m2: 52\%; with 40 games the standard error is about 8 points). This
-matches the model comparison above, where material and ratings carried most of the signal.
-(iii)~72\% of the games reached the 160-half-move limit and were
-adjudicated by material, so the tournament mostly measures the ability to win material, not to
-deliver mate.
-
-\textbf{Agreement with human moves.} For 3,000 held-out positions from test games we ask which
-move a bot would play and compare it to the move the real 800--1500 player chose (top-1) or to
-its three best moves (top-3). A random legal move is the baseline.
-
-\begin{table}[H]\centering\small
-\caption{How often the bot's choice matches the human move (3,000 positions from unseen games).}
-\begin{tabular}{@{}lrr@{}}\toprule
-Player & Top-1 agreement & Top-3 agreement\\\midrule
-random legal move & 7.0\% & 17.6\%\\
-material only, depth 1 & 22.3\% & 37.3\%\\
-material only, depth 2 & 29.7\% & 47.4\%\\
-learned eval, depth 1 & 22.4\% & 40.0\%\\
-learned eval, depth 2 & \textbf{32.0\%} & \textbf{54.4\%}\\\bottomrule
-\end{tabular}\end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.48\linewidth]{endsem_tournament}\hfill
-\includegraphics[width=0.48\linewidth]{endsem_agreement}
-\caption{Left: tournament Elo relative to the random mover. Right: agreement with the human move.}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{ieee_kafka}
+\caption{Kafka replay of 200,000 games. Left: processing time per micro-batch. Right: games per one-hour event-time window.}
+\label{fig:kafka}
 \end{figure}
 
-Here the learned evaluation \emph{does} help: at depth 2 it picks the human move 32.0\% of the
-time against 29.7\% for material alone, and the human move is among its top three 54.4\% of the
-time against 47.4\% (the top-3 gain of 7 points is far outside the sampling error of about
-$\pm$1 point). The learned evaluator therefore does not make the bot much stronger but makes it
-more \emph{human-like}, which is the goal for a low-Elo bot. For comparison, Maia, a deep network
-trained for this purpose, matches about half of human moves; our simple models and shallow
-search reach about a third. The depth-3 bot is by far the strongest but less amateur-like; for a
-beginner-level opponent, depth 1 or 2 is the right setting.
+\textbf{Sampling and filtering.} Two structures from stream mining~\cite{mmds} run inside the job with fixed memory. A uniform sample of
+2,000 games, kept by the smallest random keys and equivalent to a reservoir sample~\cite{vitter}, estimates the share of normal endings
+at 68.2\% against the exact 67.5\%. A Bloom filter~\cite{bloom} with 958,505 bits (117~KB) and 7 hash functions answers whether a player was
+seen before. It counted 11,607 distinct players, the exact number, because they fill only 12\% of its design
+capacity of 100,000 at a 1\% false-positive rate.
 
-\subsection{Scalability and execution time}\label{sec:endsem-scale}
-We measured how each stage behaves as cores and data grow. Cores are varied with
-\texttt{local[N]}; each time is the wall-clock time of the whole job, including Spark start-up.
-The workloads are fixed: feature extraction over 30,000 games (about 392,000 positions) and a
-48-game bot tournament.
+\textbf{Live feed.} In live mode the producer follows the games on the Lichess TV channels through the public API~\cite{lichessapi} and
+publishes each one to Kafka when it ends. The Spark job is the same, with one-minute windows. In a 10-minute run on 22 November 2026
+it processed all 241 games that finished (210 bullet, 18 blitz, 8 rapid, 5 classical) and dropped none. The mean rating
+was far above our training population, since Lichess TV shows the strongest players.
 
-\begin{table}[H]\centering\small
-\caption{Execution time against cores (\texttt{results/endsem\_scaling\_cores.csv}).}
-\begin{tabular}{@{}rrrrr@{}}\toprule
-Cores & Feature extraction (s) & Speed-up & Tournament (s) & Speed-up\\midrule
-1 & 62.0 & 1.00 & 27.5 & 1.00\
-2 & 34.4 & 1.80 & 15.8 & 1.74\
-4 & 22.6 & 2.74 & 10.4 & 2.64\
-8 & 17.8 & 3.48 & 8.5 & 3.24\
-24 & 16.4 & 3.78 & 8.0 & 3.44\\bottomrule
-\end{tabular}\end{table}
+\section{Scalability and Execution Time}\label{sec:scale}
+\textbf{Executors (machine A).} On a Spark Standalone cluster with one master and eight worker JVMs (2 cores each), we ran an RDD job
+(parse each line in Python, count moves and openings) and a DataFrame job (clean, group, explode the move text) over 1.39M games (Table~\ref{tab:cluster},
+Fig.~\ref{fig:scale} left). The RDD job scales almost perfectly to two executors and reaches 3.7$\times$ on eight. The
+DataFrame job is 4.7$\times$ faster than the RDD job on one executor, because it runs in the JVM on an optimised plan, and stops
+improving at four, where fixed costs dominate the remaining 2.4~s.
 
-\begin{table}[H]\centering\small
-\caption{Logistic-regression training against data size (24 cores;
-\texttt{results/endsem\_scaling\_rows.csv}).}
-\begin{tabular}{@{}rrr@{}}\toprule
-Training rows & Fit time (s) & Test AUC\\midrule
-249,673 & 5.8 & 0.8104\
-499,280 & 7.6 & 0.8106\
-999,377 & 10.9 & 0.8108\
-1,999,263 & 12.7 & 0.8109\\bottomrule
-\end{tabular}\end{table}
+\begin{table}[t]\centering\footnotesize
+\caption{Standalone cluster: wall time, best of two runs}\label{tab:cluster}
+\ClusterTable
+\end{table}
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{endsem_scaling}
-\caption{Left: speed-up against cores (dashed: ideal). Right: logistic-regression training time against rows.}
+\textbf{Cores (machine B).} Table~\ref{tab:cores} varies \texttt{local[N]} for a fixed workload: replaying 30,000 games into about 391,000
+positions, and a 48-game tournament. Both speed up by \spFour{} on four cores and \spMin--\spMax{} on \maxCores{} (Fig.~\ref{fig:scale} right). By Amdahl's
+law the fixed costs, scanning the CSV, starting Python workers and scheduling, limit the gain, and logical cores are not full physical cores. A
+larger job hides these costs better: the full run produced about \posRate{} positions per second, against \posRateSmall{} for
+the small one.
+
+\begin{table}[t]\centering\footnotesize
+\caption{Local mode: execution time against cores}\label{tab:cores}
+\CoreTable
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{ieee_scaling}
+\caption{Speed-up with executors on the Standalone cluster (left) and with cores in local mode (right). Dashed: ideal.}
+\label{fig:scale}
 \end{figure}
 
-\textbf{Observations.}
-\begin{enumerate}\itemsep0pt
-\item \textbf{Both parallel jobs speed up 3.4--3.8$\times$ on 24 logical cores}, with good efficiency up
-to four cores (2.6--2.7$\times$) and diminishing returns after eight. Part of the reason is a fixed cost
-that does not shrink with cores (Spark start-up, scanning the CSV, scheduling): with only 16~s left,
-Amdahl's law limits the gain. The full-size run confirms this: 7.65M positions in 206~s is
-37,000 positions per second, against 24,000 per second for the small 392,000-position job. The 24
-logical cores are also fewer physical cores (hyper-threads and slower efficiency cores), as in the
-cluster experiment of Section~\ref{sec:cluster}.
-\item \textbf{Partitioning matters for load balance.} Games vary from a few moves to well over a hundred, so
-the games are repartitioned into 48 partitions before the replay, and the tournament splits its games
-into four times as many Spark tasks as cores; otherwise one long game can leave cores idle at the end of the job.
-\item \textbf{Training time grows slowly with data} (eight times the rows costs only 2.2 times the time),
-because per-iteration overheads dominate for small samples. Test AUC is already flat at 250,000 rows, so
-the extra data buys almost no accuracy for this model.
-\item \textbf{Memory, not time, is the limit in local mode.} The MLP fit on 1M rows exhausted the
-6~GB heap and crashed the JVM, which is why the heavy models were fitted on 300,000 rows. A cluster with
-more memory, such as the Standalone cluster of Section~\ref{sec:cluster} on larger machines, would lift this limit.
-\item \textbf{Totals at full size:} feature extraction 206~s (7.65M positions), 85~s to cross-validate
-logistic regression's eight settings, 20~s for its final fit on 3.0M rows, and a 600-game tournament in 299~s
-of wall time for 5,145~s of game time (17$\times$ parallel efficiency on 24 logical cores).
-\end{enumerate}
+\textbf{Data size.} Eight times more rows cost only \rowsFactor{} times the LR training time (Table~\ref{tab:rows}), because
+per-iteration overheads dominate small samples, while the test AUC moves only from \aucSmall{} to \aucLarge.
 
+\begin{table}[t]\centering\footnotesize
+\caption{Logistic regression: training time against data size (24 cores)}\label{tab:rows}
+\RowTable
+\end{table}
 
-\subsection{Limitations of the end-semester work}
-The rating-calibrated strength of the bot is unknown: Elo is measured only against the other
-bots. The data are early-Lichess (first half of 2014) games, labelled by game result, which is
-noisy. The MLP and tree models were trained on 300,000 rows because of memory, so their
-comparison with logistic regression is not size-matched. The search runs in Python on the driver
-and is not itself distributed; Spark is used for data preparation, training, tuning and the
-tournament. Finally, the tournament adjudicates unfinished games by material, which favours
-material-seeking play.
+\textbf{Partitioning.} Games range from a few moves to well over a hundred, so equal numbers of games are not equal work. The replay
+repartitions the games into 48 partitions, two per core, and the tournament uses four tasks per core, so one long
+task does not leave the other cores idle. The \tGames-game tournament took \tWall~s of wall time for \tTask~s of game time, a ratio of \tParallel{}
+on 24 logical cores.
 
-%------------------------------------------------------------------
-\section{Results and Discussion}
-\begin{itemize}\itemsep1pt
-\item \textbf{Scale.} 1.39M games / 93.3M tokens processed on one laptop: the full RDD job
-set in 46.6~s, all DataFrame and SQL queries in 37.7~s, and a 200,000-record stream in under
-90~s with every API. On the Standalone cluster the Python-heavy RDD job ran 3.7$\times$ faster with eight executors than with one, while the much cheaper DataFrame job stopped scaling at four.
-\item \textbf{Domain insights.} White advantage $\approx$2.5 points; time controls change
-how games end (57\% clock losses in bullet); strength reduces blunders (longer games, more
-draws); Elo-predicted upset rates hold across 1.39M games; a strong diurnal cycle with a 4$\times$
-peak-to-trough ratio.
-\item \textbf{Streaming.} DStream, Structured Streaming over a socket, and Structured
-Streaming over Kafka give identical counts. Kafka adds what a socket lacks: a replayable log,
-rate limiting (\texttt{maxOffsetsPerTrigger}), and event-time windows with a watermark.
-A 1\% sample and a 117~KB Bloom filter answer stream questions with fixed memory.
-\item \textbf{Data quality.} 0.33\% of rows needed removal, mostly correspondence games
-without a clock.
-\item \textbf{Machine learning (end-semester).} Five MLlib models were tuned and compared on
-7.65M positions from 575,245 amateur games. Logistic regression, the MLP and gradient-boosted
-trees all reach test AUC $\approx 0.81$ (72\% accuracy); a three-number baseline reaches 0.80, and
-Naive Bayes is at chance. Size-matched, the linear model is not beaten, and more data adds almost
-nothing (AUC 0.8104 at 0.25M rows, 0.8109 at 2M).
-\item \textbf{The bot.} Search depth dominates strength (each extra half-move wins at least 95\% of
-games); the learned evaluation is no stronger than material counting at equal depth, but it matches
-the human move more often (depth 2: 32.0\% vs 29.7\% top-1, 54.4\% vs 47.4\% top-3).
-\item \textbf{Scalability of the ML pipeline.} Feature extraction and the tournament speed up
-3.4--3.8$\times$ on 24 logical cores; training time grows 2.2$\times$ for 8$\times$ more rows; memory, not time,
-limits local-mode training.
-\item \textbf{Limits.} The cluster is eight worker processes on one machine, so it shares
-memory bandwidth and disk and has no real network between nodes; the first parts use two
-months of 2014 and the end-semester part six (early Lichess, not modern play); the live feed only sees the high-rated games
-shown on Lichess TV; the bot's strength is measured only against other bots, not against rated humans.
-\end{itemize}
+\textbf{Where Python costs time.} In a timed pipeline over 1.39M games on machine B, parsing in the RDD took \stageParse~s and turning the RDD into a
+cached DataFrame \stageConvert~s, while the aggregation on the cached DataFrame took \stageAnalytics~s.
 
-%------------------------------------------------------------------
+\textbf{Memory is the limit of local mode.} Time never stopped an experiment, but the heap did: the MLP on 1M rows needs more than 6~GB. Executors on several machines would ease
+this limit, since MLlib aggregates gradients over partitions and no single JVM would need to hold all the data.
+
+\section{Discussion and Limitations}
+\textbf{What worked.} One engine covered cleaning, feature extraction, training, tuning, streaming, and even the bot tournament, which has no
+shuffle and is simply parallel over games. Simple baselines were the most informative part of the evaluation: without them, an AUC
+of 0.81 would look like an achievement of the 768 board features.
+
+\textbf{Limitations.} (i)~The bot's Elo is relative to our own players, not to rated humans. (ii)~The label is the
+final result, which is a noisy description of one position. (iii)~The MLP and the trees were trained on 0.3M rows because of memory. (iv)~\tAdj{} of the
+tournament games are decided by material at the move limit, which favours material-seeking play. (v)~The cluster was eight processes on one
+host, so it has no real network between nodes. (vi)~The data is from the first half of 2014 and may not represent modern play.
+
 \section{Conclusion and Future Scope}
-We built and executed an end-to-end Spark pipeline over 1.39 million real chess games:
-architecture and environment (A), RDD transformations and actions (B), DataFrame cleaning,
-aggregation and SQL (C), a measured RDD$\rightarrow$DataFrame workflow (D), and streaming (E)
-with DStreams, Structured Streaming, a Kafka topic with event-time windows, stream sampling and
-a Bloom filter, and a live feed from lichess.org. A Standalone cluster run showed how the same
-jobs scale with executors. The analysis recovered known chess regularities from data alone,
-which also validates the pipeline.
+We turned \rawGames{} Lichess games into \positions{} labelled positions, tuned and compared five Spark MLlib models, and used the
+best linear one as the evaluation of a chess bot. Material and ratings carry most of the predictive signal, a linear model is as good as the
+non-linear ones, and search depth matters far more than the evaluation for strength, yet the learned evaluation makes the bot
+choose human moves more often. The same stack handled replayed and live streams with Kafka, and the experiments showed where Spark jobs stop
+scaling on a single host.
 
-The end-semester project then used the same stack for machine learning: 4.86M games became 7.65M
-labelled positions, five MLlib algorithms were tuned and compared against baselines, and the best
-model became the evaluation function of a depth-limited alpha-beta bot. The honest findings are that
-material and ratings carry most of the predictive signal, that a linear model matches or beats
-the non-linear ones at equal data size, that search depth matters far more than the evaluation for
-strength, and that the learned evaluation nonetheless makes the bot choose human moves more often.
-Every number in this report comes from the files in
-\texttt{results/}, produced by \texttt{scripts/run\_all.sh} and \texttt{scripts/endsem\_run.sh}.
+Future work is to run the cluster on several machines with data on HDFS or S3; train the MLP and trees on all rows there; add
+richer features (mobility, king safety, pawn structure) and a quiescence search; calibrate the bot against rated humans on
+Lichess; score the live Kafka stream with the trained model; and compare with a deep network that predicts the human move directly, as Maia does.
 
-\textbf{Future scope.}
-\begin{itemize}\itemsep0pt
-\item Run the cluster on several physical machines (or a cloud service) with the data on
-HDFS or S3, to measure network shuffle costs that a one-host cluster cannot show.
-\item Add more months (Lichess publishes every month since 2013) and store them as Parquet
-partitioned by month, so queries read only the columns and months they need.
-\item Apply the course's mining methods at scale: MinHash LSH on move shingles to find
-near-identical games, PageRank on the player graph, FP-Growth on move sequences, and ALS to
-recommend openings to players.
-\item Calibrate the bot against rated humans (for example by playing it on Lichess) to put a real
-Elo on it; add a quiescence search and richer features (mobility, king safety, pawn structure) to see
-whether the evaluation can beat material counting in strength.
-\item Train the MLP and tree models on the full 3M rows on a cluster with more memory, and compare
-them with a deep network that predicts the human move directly, as Maia does.
-\end{itemize}
+\section*{Acknowledgment}
+We thank our project advisor, Dr.~Niharika Panda, for guidance in the course 23CSE355 Mining of Massive Datasets.
 
-\section*{References}
-\begin{small}\begin{enumerate}\itemsep1pt
-\item Lichess.org Open Database. \url{https://database.lichess.org} (CC0).
-\item M.~Zaharia et al. \emph{Resilient Distributed Datasets: A Fault-Tolerant Abstraction
-for In-Memory Cluster Computing.} NSDI 2012.
-\item M.~Armbrust et al. \emph{Spark SQL: Relational Data Processing in Spark.} SIGMOD 2015.
-\item M.~Armbrust et al. \emph{Structured Streaming: A Declarative API for Real-Time
-Applications in Apache Spark.} SIGMOD 2018.
-\item M.~Zaharia et al. \emph{Discretized Streams: Fault-Tolerant Streaming Computation at
-Scale.} SOSP 2013.
-\item J.~Dean and S.~Ghemawat. \emph{MapReduce: Simplified Data Processing on Large
-Clusters.} OSDI 2004.
-\item A.~Elo. \emph{The Rating of Chessplayers, Past and Present.} Arco, 1978.
-\item Apache Spark documentation, version 3.5. \url{https://spark.apache.org/docs/3.5.3/}
-\item J.~Kreps, N.~Narkhede and J.~Rao. \emph{Kafka: a Distributed Messaging System for Log
-Processing.} NetDB 2011.
-\item B.~H.~Bloom. \emph{Space/Time Trade-offs in Hash Coding with Allowable Errors.}
-Communications of the ACM 13(7), 1970.
-\item J.~S.~Vitter. \emph{Random Sampling with a Reservoir.} ACM Transactions on Mathematical
-Software 11(1), 1985.
-\item J.~Leskovec, A.~Rajaraman and J.~D.~Ullman. \emph{Mining of Massive Datasets}, 3rd ed.
-Cambridge University Press, 2020 (Ch.~4, Mining Data Streams).
-\item Lichess API documentation. \url{https://lichess.org/api}
-\item R.~McIlroy-Young, S.~Sen, J.~Kleinberg and A.~Anderson. \emph{Aligning Superhuman AI with
-Human Behavior: Chess as a Model System.} KDD 2020.
-\item M.~Lai. \emph{Giraffe: Using Deep Reinforcement Learning to Play Chess.} arXiv:1509.01549, 2015.
-\item A.~L.~Samuel. \emph{Some Studies in Machine Learning Using the Game of Checkers.} IBM Journal of
-Research and Development 3(3), 1959.
-\item D.~E.~Knuth and R.~W.~Moore. \emph{An Analysis of Alpha-Beta Pruning.} Artificial Intelligence 6(4), 1975.
-\item X.~Meng et al. \emph{MLlib: Machine Learning in Apache Spark.} Journal of Machine Learning Research 17(34), 2016.
-\item \texttt{python-chess} library. \url{https://python-chess.readthedocs.io}
-\end{enumerate}\end{small}
+\begin{thebibliography}{00}\footnotesize
+\bibitem{mapreduce} J.~Dean and S.~Ghemawat, ``MapReduce: Simplified data processing on large clusters,'' in \emph{Proc.\ OSDI}, 2004, pp.~137--150.
+\bibitem{rdd} M.~Zaharia \emph{et al.}, ``Resilient distributed datasets: A fault-tolerant abstraction for in-memory cluster computing,'' in \emph{Proc.\ NSDI}, 2012.
+\bibitem{samuel} A.~L. Samuel, ``Some studies in machine learning using the game of checkers,'' \emph{IBM J. Res.\ Develop.}, vol.~3, no.~3, pp.~210--229, 1959.
+\bibitem{giraffe} M.~Lai, ``Giraffe: Using deep reinforcement learning to play chess,'' arXiv:1509.01549, 2015.
+\bibitem{alphabeta} D.~E. Knuth and R.~W. Moore, ``An analysis of alpha-beta pruning,'' \emph{Artif.\ Intell.}, vol.~6, no.~4, pp.~293--326, 1975.
+\bibitem{maia} R.~McIlroy-Young, S.~Sen, J.~Kleinberg, and A.~Anderson, ``Aligning superhuman AI with human behavior: Chess as a model system,'' in \emph{Proc.\ ACM SIGKDD (KDD)}, 2020.
+\bibitem{mllib} X.~Meng \emph{et al.}, ``MLlib: Machine learning in Apache Spark,'' \emph{J. Mach.\ Learn.\ Res.}, vol.~17, no.~34, pp.~1--7, 2016.
+\bibitem{sparksql} M.~Armbrust \emph{et al.}, ``Spark SQL: Relational data processing in Spark,'' in \emph{Proc.\ ACM SIGMOD}, 2015, pp.~1383--1394.
+\bibitem{dstreams} M.~Zaharia \emph{et al.}, ``Discretized streams: Fault-tolerant streaming computation at scale,'' in \emph{Proc.\ SOSP}, 2013, pp.~423--438.
+\bibitem{structured} M.~Armbrust \emph{et al.}, ``Structured Streaming: A declarative API for real-time applications in Apache Spark,'' in \emph{Proc.\ ACM SIGMOD}, 2018, pp.~601--613.
+\bibitem{lichess} Lichess.org, ``Lichess open database.'' [Online]. Available: \url{https://database.lichess.org}
+\bibitem{pychess} N.~Fiekas, ``python-chess: A chess library for Python.'' [Online]. Available: \url{https://python-chess.readthedocs.io}
+\bibitem{kafka} J.~Kreps, N.~Narkhede, and J.~Rao, ``Kafka: A distributed messaging system for log processing,'' in \emph{Proc.\ NetDB}, 2011.
+\bibitem{mmds} J.~Leskovec, A.~Rajaraman, and J.~D. Ullman, \emph{Mining of Massive Datasets}, 3rd~ed. Cambridge Univ.\ Press, 2020.
+\bibitem{vitter} J.~S. Vitter, ``Random sampling with a reservoir,'' \emph{ACM Trans.\ Math.\ Softw.}, vol.~11, no.~1, pp.~37--57, 1985.
+\bibitem{bloom} B.~H. Bloom, ``Space/time trade-offs in hash coding with allowable errors,'' \emph{Commun.\ ACM}, vol.~13, no.~7, pp.~422--426, 1970.
+\bibitem{lichessapi} Lichess.org, ``Lichess API documentation.'' [Online]. Available: \url{https://lichess.org/api}
+\end{thebibliography}
 \end{document}

@@ -74,17 +74,30 @@ train_tree = cap(train_lr, args.tree_rows, 13)
 cv_df = cap(train_lr, args.cv_rows, 17).persist(StorageLevel.MEMORY_AND_DISK)
 cv_df.count()
 
-auc_eval = BinaryClassificationEvaluator(labelCol="label", rawPredictionCol="rawPrediction", metricName="areaUnderROC")
+# Rank by the class-1 probability, not by rawPrediction: Spark's NaiveBayes puts the *unnormalised* log joint
+# likelihood in rawPrediction, so rawPrediction[1] alone does not order positions by P(white wins).
+# For the other models both give the same AUC.
+auc_eval = BinaryClassificationEvaluator(labelCol="label", rawPredictionCol="probability", metricName="areaUnderROC")
 
 
 def evaluate(model, df):
     pred = model.transform(df)
     p1 = F.greatest(F.least(vector_to_array("probability")[1], F.lit(1 - 1e-12)), F.lit(1e-12))
-    m = pred.agg(F.avg((F.col("prediction") == F.col("label")).cast("double")).alias("acc"),
-                 F.avg(-(F.col("label") * F.log(p1) + (1 - F.col("label")) * F.log(1 - p1))).alias("logloss")
-                 ).collect()[0]
+    y, yhat = F.col("label"), F.col("prediction")
+
+    def count(cond):
+        return F.sum(F.when(cond, 1).otherwise(0))
+
+    m = pred.agg(F.avg((yhat == y).cast("double")).alias("acc"),
+                 F.avg(-(y * F.log(p1) + (1 - y) * F.log(1 - p1))).alias("logloss"),
+                 count((y == 1) & (yhat == 1)).alias("tp"), count((y == 0) & (yhat == 1)).alias("fp"),
+                 count((y == 0) & (yhat == 0)).alias("tn"), count((y == 1) & (yhat == 0)).alias("fn")).collect()[0]
+    precision = m["tp"] / max(m["tp"] + m["fp"], 1)          # positive class: White won
+    recall = m["tp"] / max(m["tp"] + m["fn"], 1)
     return {"test_auc": round(auc_eval.evaluate(pred), 4), "test_accuracy": round(m["acc"], 4),
-            "test_logloss": round(m["logloss"], 4)}
+            "test_logloss": round(m["logloss"], 4), "test_precision": round(precision, 4),
+            "test_recall": round(recall, 4), "test_f1": round(2 * precision * recall / max(precision + recall, 1e-12), 4),
+            "tp": m["tp"], "fp": m["fp"], "tn": m["tn"], "fn": m["fn"]}
 
 
 rows = []

@@ -62,30 +62,41 @@ class MaterialEval:
         return _sigmoid(cf.material_diff(board) / 4.0)
 
 
+INF = 10.0                                  # outside every score the search can return
+
+
+def mated_score(depth):
+    """Score of a position whose side to move is checkmated, with `depth` half-moves still to search.
+
+    It lies outside the [0, 1] range of the evaluation, so a mate is never mistaken for a merely good
+    position (or lost inside the random `margin`), and a quicker mate scores better than a slower one.
+    """
+    return -1.0 - 0.1 * depth
+
+
 class Bot:
     def __init__(self, evaluator, depth=2, margin=0.0, seed=None):
         self.ev, self.depth, self.margin = evaluator, depth, margin
         self.rng = random.Random(seed)
         self.nodes = 0
 
-    # value of `board` for the side to move, in [0, 1]
+    # Value of `board` for the side to move: P(side to move wins) in [0, 1], or a mate score.
+    # What is good for one side is bad for the other, so a child's value v is worth 1 - v to its parent.
     def _negamax(self, board, depth, alpha, beta):
         self.nodes += 1
+        if not any(board.legal_moves):
+            return mated_score(depth) if board.is_check() else 0.5      # checkmate / stalemate
+        if board.is_insufficient_material():
+            return 0.5
         if depth == 0:
-            if board.is_check() and board.is_checkmate():
-                return 0.0
             p = self.ev.p_white(board)
             return p if board.turn == chess.WHITE else 1.0 - p
         moves = list(board.legal_moves)
-        if not moves:
-            return 0.0 if board.is_check() else 0.5
-        if board.is_insufficient_material():
-            return 0.5
         moves.sort(key=board.is_capture, reverse=True)
-        best = -2.0
+        best = -INF
         for m in moves:
             board.push(m)
-            v = -self._negamax(board, depth - 1, -beta, -alpha)
+            v = 1.0 - self._negamax(board, depth - 1, 1.0 - beta, 1.0 - alpha)
             board.pop()
             if v > best:
                 best = v
@@ -99,11 +110,11 @@ class Bot:
         """[(value, move)] for the root; with exact=False moves far below the best are only bounded."""
         moves = list(board.legal_moves)
         moves.sort(key=board.is_capture, reverse=True)
-        out, best = [], -2.0
+        out, best = [], -INF
         for m in moves:
+            alpha = -INF if exact or best == -INF else best - self.margin - 1e-9
             board.push(m)
-            alpha = -2.0 if exact or best < -1.5 else best - self.margin
-            v = -self._negamax(board, self.depth - 1, -2.0, -alpha)
+            v = 1.0 - self._negamax(board, self.depth - 1, 1.0 - INF, 1.0 - alpha)
             board.pop()
             out.append((v, m))
             best = max(best, v)

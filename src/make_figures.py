@@ -175,6 +175,8 @@ if have("f_cluster_benchmark"):
 GREY = "#9a9a9a"
 if have("endsem_model_comparison"):
     m = read("endsem_model_comparison")
+    if "test_f1" not in m.columns:      # results from before the Naive Bayes AUC fix: that AUC is not valid
+        m = m[~m.model.str.startswith("Naive Bayes")]
     m = m.sort_values("test_auc")
     fig, ax = plt.subplots(figsize=(6.4, 3.0))
     cols = [GREY if str(n).startswith("Baseline") else BLUE for n in m.model]

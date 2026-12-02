@@ -119,7 +119,7 @@ if args.mode == "tournament":
     summary = {"mode": "tournament", "players": PLAYERS, "games": len(df), "wall_seconds": wall,
                "task_seconds_total": round(df.seconds.sum(), 1), "adjudicated_pct": round(100 * df.adjudicated.mean(), 1),
                "avg_plies": round(df.plies.mean(), 1), "master": sc.master, "cores": cores,
-               "model": os.path.basename(MODEL), "margin": MARGIN}
+               "model": os.path.basename(MODEL), "margin": MARGIN, "search": "mate-aware"}
 else:
     from pyspark.sql import functions as F
     pos = (spark.read.parquet(args.positions).filter("is_test = 1 and fen is not null")
@@ -155,7 +155,7 @@ else:
     table.to_csv(os.path.join(RESULTS, f"endsem_agreement{args.tag}.csv"), index=False)
     print(table.to_string(index=False))
     summary = {"mode": "agreement", "positions": len(res), "wall_seconds": wall, "master": sc.master, "cores": cores,
-               "model": os.path.basename(MODEL)}
+               "model": os.path.basename(MODEL), "search": "mate-aware"}
 print(json.dumps(summary, indent=2))
 json.dump(summary, open(os.path.join(RESULTS, f"endsem_{args.mode}_summary{args.tag}.json"), "w"), indent=2)
 spark.stop()

@@ -6,3 +6,4 @@ zstandard>=0.22
 kafka-python>=2.0.3
 requests>=2.31
 chess>=1.10
+python-pptx>=1.0
