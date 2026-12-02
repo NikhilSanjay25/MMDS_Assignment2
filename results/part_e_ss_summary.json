@@ -10,12 +10,12 @@
     "Time forfeit": 64968,
     "Rules infraction": 54
   },
-  "wall_seconds": 76.3,
+  "wall_seconds": 75.4,
   "environment": {
     "python": "3.11.11",
     "pyspark": "3.5.3",
-    "os": "Linux 5.15.167.4-microsoft-standard-WSL2",
-    "cpus": 20,
+    "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+    "cpus": 24,
     "master": "local[*]"
   }
 }

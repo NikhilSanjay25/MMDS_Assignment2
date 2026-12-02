@@ -1,0 +1,22 @@
+your 131072x1 screen size is bogus. expect trouble
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/02 15:25:17 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+positions: train 6,121,278  test 1,532,872 (evaluating on 1,000,191)
+LR/NB training rows 399,621
+Gradient-Boosted Trees: CV AUCs [np.float64(0.8048), np.float64(0.8067)] -> best {'maxDepth': 5}
+{'model': 'Gradient-Boosted Trees', 'features': 'board + numeric', 'train_rows': 299800, 'cv_auc': np.float64(0.8067), 'best_params': '{"maxDepth": 5}', 'tune_seconds': 49.7, 'fit_seconds': 13.8, 'test_auc': 0.8075, 'test_accuracy': 0.7192, 'test_logloss': 0.5246}
+                    model  test_auc  test_accuracy  test_logloss  fit_seconds
+0  Gradient-Boosted Trees    0.8075         0.7192        0.5246         13.8
+{
+  "positions_train_total": 6121278,
+  "positions_test_total": 1532872,
+  "test_rows_evaluated": 1000191,
+  "train_rows_lr_nb": 399621,
+  "white_win_rate_train": 0.5193,
+  "cv_rows": 100000,
+  "cv_folds": 3,
+  "seconds_total": 76.1,
+  "master": "local[*]",
+  "default_parallelism": 24
+}

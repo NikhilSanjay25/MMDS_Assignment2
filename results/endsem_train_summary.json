@@ -1,0 +1,12 @@
+{
+  "positions_train_total": 6121278,
+  "positions_test_total": 1532872,
+  "test_rows_evaluated": 1000191,
+  "train_rows_lr_nb": 2998682,
+  "white_win_rate_train": 0.5205,
+  "cv_rows": 150000,
+  "cv_folds": 3,
+  "seconds_total": 143.6,
+  "master": "local[*]",
+  "default_parallelism": 24
+}

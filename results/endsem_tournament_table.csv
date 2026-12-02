@@ -1,0 +1,7 @@
+player,games,points,score_pct,elo_vs_random
+ml:3,200,195.5,97.8,866
+ml:2,200,140.0,70.0,593
+material:2,200,137.0,68.5,580
+ml:1,200,61.5,30.8,271
+material:1,200,60.5,30.2,267
+random,200,5.5,2.8,0

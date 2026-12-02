@@ -1,0 +1,22 @@
+{
+  "source_csv": "lichess_games_large.csv",
+  "raw_games": 4862872,
+  "filters": {
+    "termination": "Normal",
+    "result": "decisive",
+    "elo_range": [
+      800,
+      1500
+    ]
+  },
+  "start_ply": 8,
+  "stride": 4,
+  "partitions": 24,
+  "games_used": 575245,
+  "positions": 7654150,
+  "white_win_rate": 0.5205,
+  "test_fraction": 0.2003,
+  "seconds": 206.5,
+  "master": "local[*]",
+  "default_parallelism": 24
+}

@@ -1,0 +1,6 @@
+player,positions,top1_agreement,top3_agreement,sec_per_position
+random,3000,0.0697,0.1755,
+material:1,3000,0.2227,0.373,0.002
+material:2,3000,0.297,0.4743,0.05
+ml:1,3000,0.2243,0.4,0.004
+ml:2,3000,0.3197,0.5437,0.108

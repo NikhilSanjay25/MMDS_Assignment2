@@ -237,12 +237,12 @@
     "Time forfeit": 458266,
     "Normal": 931572
   },
-  "elapsed_seconds": 46.6,
+  "elapsed_seconds": 11.0,
   "environment": {
     "python": "3.11.11",
     "pyspark": "3.5.3",
-    "os": "Linux 5.15.167.4-microsoft-standard-WSL2",
-    "cpus": 20,
+    "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+    "cpus": 24,
     "master": "local[*]"
   }
 }

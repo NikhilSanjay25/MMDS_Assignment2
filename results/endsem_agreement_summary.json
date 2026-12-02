@@ -1,0 +1,8 @@
+{
+  "mode": "agreement",
+  "positions": 3000,
+  "wall_seconds": 27.3,
+  "master": "local[*]",
+  "cores": 24,
+  "model": "eval_lr.json"
+}

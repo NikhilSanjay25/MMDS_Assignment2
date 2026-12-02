@@ -1,0 +1,5 @@
+phase,positions,accuracy
+endgame (60+),237288,0.8553
+late middlegame (40-59),225638,0.7563
+middlegame (20-39),317417,0.6741
+opening (ply 8-19),219848,0.6172

@@ -4,6 +4,7 @@ import os
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -169,5 +170,80 @@ if have("f_cluster_benchmark"):
     axs[1].legend(frameon=False, fontsize=7)
     fig.suptitle("Spark Standalone cluster: scaling with executors", fontsize=9)
     save(fig, "cluster_scaling")
+
+# ---- End-semester project: MLlib low-Elo chess bot ---------------------------------------------
+GREY = "#9a9a9a"
+if have("endsem_model_comparison"):
+    m = read("endsem_model_comparison")
+    m = m.sort_values("test_auc")
+    fig, ax = plt.subplots(figsize=(6.4, 3.0))
+    cols = [GREY if str(n).startswith("Baseline") else BLUE for n in m.model]
+    ax.barh(m.model.str.replace("Baseline: ", "baseline: "), m.test_auc, color=cols)
+    for i, v in enumerate(m.test_auc):
+        ax.text(v + 0.003, i, f"{v + 1e-9:.3f}", va="center", fontsize=7)   # round half up, as in the report tables
+    ax.set_xlim(0.45, max(0.95, m.test_auc.max() + 0.06))
+    ax.set_xlabel("test AUC (held-out games)")
+    ax.set_title("Test AUC: MLlib models vs baselines")
+    save(fig, "endsem_models")
+
+if have("endsem_accuracy_by_phase"):
+    a = read("endsem_accuracy_by_phase")
+    order = ["opening (ply 8-19)", "middlegame (20-39)", "late middlegame (40-59)", "endgame (60+)"]
+    a = a.set_index("phase").loc[[o for o in order if o in set(a.phase)]].reset_index()
+    fig, ax = plt.subplots(figsize=(4.2, 2.6))
+    ax.bar(range(len(a)), a.accuracy * 100, color=BLUE)
+    ax.set_xticks(range(len(a)))
+    ax.set_xticklabels(["opening", "middle", "late mid.", "endgame"], fontsize=8)
+    ax.set_ylim(50, 100)
+    ax.set_ylabel("accuracy (%)")
+    ax.set_title("Evaluation accuracy by game phase")
+    save(fig, "endsem_phase")
+
+if have("endsem_tournament_table"):
+    t = read("endsem_tournament_table").sort_values("elo_vs_random")
+    fig, ax = plt.subplots(figsize=(4.6, 2.8))
+    ax.barh(t.player, t.elo_vs_random, color=[GREY if p in ("random",) or p.startswith("material") else BLUE for p in t.player])
+    for i, v in enumerate(t.elo_vs_random):
+        ax.text(v + 8, i, f"{v:+d}", va="center", fontsize=7)
+    ax.set_xlabel("Elo relative to the random mover")
+    ax.set_title("Round-robin tournament")
+    save(fig, "endsem_tournament")
+
+if have("endsem_agreement"):
+    g = read("endsem_agreement")
+    fig, ax = plt.subplots(figsize=(4.8, 2.8))
+    x = np.arange(len(g))
+    ax.bar(x - 0.2, g.top1_agreement * 100, 0.4, label="top-1", color=BLUE)
+    ax.bar(x + 0.2, g.top3_agreement * 100, 0.4, label="top-3", color=ORANGE)
+    ax.set_xticks(x)
+    ax.set_xticklabels(g.player, fontsize=7, rotation=20)
+    ax.set_ylabel("agreement with human move (%)")
+    ax.set_title("Does the bot choose the human move?")
+    ax.legend(frameon=False, fontsize=7)
+    save(fig, "endsem_agreement")
+
+if have("endsem_scaling_cores"):
+    c = read("endsem_scaling_cores")
+    fig, axs = plt.subplots(1, 2, figsize=(6.4, 2.8))
+    for col, lab, colr in (("features_speedup", "feature extraction", BLUE), ("tournament_speedup", "bot tournament", ORANGE)):
+        axs[0].plot(c.cores, c[col], marker="o", color=colr, label=lab)
+    axs[0].plot(c.cores, c.cores / c.cores.iloc[0], ls="--", color=GREY, lw=0.8, label="ideal")
+    axs[0].set_xscale("log", base=2)
+    axs[0].set_yscale("log", base=2)
+    axs[0].set_yticks([1, 2, 4, 8, 16])
+    axs[0].set_yticklabels([1, 2, 4, 8, 16])
+    axs[0].set_xticks(c.cores)
+    axs[0].set_xticklabels(c.cores)
+    axs[0].set_xlabel("cores (local[N])")
+    axs[0].set_ylabel("speed-up vs 1 core")
+    axs[0].legend(frameon=False, fontsize=7)
+    axs[0].set_title("Speed-up", fontsize=9)
+    if have("endsem_scaling_rows"):
+        r = read("endsem_scaling_rows")
+        axs[1].plot(r.train_rows / 1e6, r.lr_fit_seconds, marker="o", color=BLUE)
+        axs[1].set_xlabel("training rows (millions)")
+        axs[1].set_ylabel("logistic regression fit (s)")
+        axs[1].set_title("Training time vs data size", fontsize=9)
+    save(fig, "endsem_scaling")
 
 print("figures written")

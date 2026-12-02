@@ -20,8 +20,8 @@
 \definecolor{sparkorange}{HTML}{E25A1C}
 \definecolor{blue1}{HTML}{2A6FB0}
 
-\title{\textbf{Scalable Analysis of 1.39 Million Lichess Chess Games\\with Apache Spark and PySpark}}
-\author{Mining of Massive Datasets --- Assignment 2 (Group)\\[2pt]
+\title{\textbf{Scalable Analysis of Lichess Chess Games with Apache Spark:\\Analytics, Streaming and a Spark-MLlib Low-Elo Bot}}
+\author{Mining of Massive Datasets --- Assignment 2 and End-Semester Project (Group)\\[2pt]
 \small Nikhil Sanjay (BL.EN.U4CSE23239) \quad Ravva Siddhartha (BL.EN.U4CSE23246) \quad Andrew Tom Mathew (BL.EN.U4CSE23269)}
 \date{}
 
@@ -45,6 +45,18 @@ become more than twice as frequent between 1000- and 2200-rated players. On the
 streaming side, all three engines agree record for record on a 200,000-game feed, a 1\%
 reservoir sample estimates the stream's termination mix to within a percentage point, and a
 117~KB Bloom filter tracks every new player.
+
+The end-semester extension (Section~\ref{sec:endsem}) grows the data to \textbf{4.86 million games}
+and turns it into a machine-learning project with Spark MLlib: 575,245 low-rated games are replayed in
+parallel into \textbf{7.65 million labelled positions}, and five algorithms (logistic regression,
+multilayer perceptron, random forest, gradient-boosted trees, Naive Bayes) are tuned by
+cross-validation and compared with simple baselines on held-out games. The best models reach
+test AUC 0.81 and 72\% accuracy, but a three-number baseline (rating difference, material,
+side to move) already reaches 0.80, so material and ratings carry most of the signal. The best exported
+evaluator drives an alpha-beta chess bot: a 600-game tournament shows that search depth dominates
+strength and that the learned evaluation, while no stronger than counting material, picks the move a
+real 800--1500-rated player chose more often (32.0\% top-1, 54.4\% top-3 at depth 2, against 29.7\% and 47.4\% for
+material alone). Training time, feature extraction and the tournament are measured against cores and data size.
 \end{abstract}
 
 %------------------------------------------------------------------
@@ -65,8 +77,12 @@ The objectives, mapped to the assignment parts, are:
 \item \textbf{E} --- simulate a stream, process incoming records, and aggregate per batch (here also a Kafka stream and a live feed);
 \item \textbf{F} --- consolidate everything in this report, extended with a cluster scaling study (Section~\ref{sec:cluster}).
 \end{itemize}
+The \textbf{end-semester project} (Section~\ref{sec:endsem}) builds on the same infrastructure: it
+defines a prediction problem, surveys related work, prepares a 4.86M-game dataset, trains and compares
+Spark MLlib models, deploys the best one in a chess bot, and measures scalability.
 All code, results and figures are in the accompanying repository
-(\texttt{src/}, \texttt{results/}, \texttt{figures/}); \texttt{scripts/run\_all.sh} reproduces every result.
+(\texttt{src/}, \texttt{results/}, \texttt{figures/}); \texttt{scripts/run\_all.sh} reproduces the results of Sections~\ref{sec:rdd}--\ref{sec:cluster}
+and \texttt{scripts/endsem\_run.sh} those of Section~\ref{sec:endsem}.
 
 %------------------------------------------------------------------
 \section{Dataset Description}
@@ -500,6 +516,319 @@ The first run of each configuration was slower (JVM warm-up and a cold file cach
 why the best of two runs is reported.
 
 %------------------------------------------------------------------
+\section{End-Semester Project: a Low-Elo Chess Bot with Spark MLlib}\label{sec:endsem}
+The first part of this report applies Spark to descriptive analytics and streaming. This section
+extends the same data and infrastructure into a machine-learning project: learn from millions of
+real games how amateurs' positions turn into wins, and use that to build a chess bot that plays
+at a modest level.
+
+\subsection{Problem definition and motivation}
+\textbf{Problem.} Given a chess position and the ratings of the two players, predict the
+probability that White wins; then use this learned \emph{evaluation function}, together with a
+shallow game-tree search, to choose moves for a bot that plays like an amateur.
+
+\textbf{Motivation.} Standard chess engines are far stronger than any human, so they are poor
+sparring partners and poor models of how people actually play. A weaker, human-like bot is useful
+for training beginners and for studying amateur behaviour. The task also suits Spark: the
+training data is millions of positions, building them means replaying hundreds of thousands of
+games, and the models must be compared and tuned at scale.
+
+\textbf{Objectives.}
+(O1)~build a large labelled dataset of positions from real amateur games with Spark;
+(O2)~engineer features and build a Spark ML pipeline;
+(O3)~train, tune and compare several MLlib algorithms against simple baselines;
+(O4)~deploy the best model as the evaluator of an alpha-beta search bot;
+(O5)~evaluate the bot by a tournament and by agreement with human moves;
+(O6)~measure scalability and execution time of each stage.
+
+\subsection{Literature survey}
+\begin{table}[H]\centering\footnotesize
+\caption{Related work (details to be checked against the original papers before submission).}
+\begin{tabular}{@{}p{3.2cm}p{2.7cm}p{3.7cm}p{5.2cm}@{}}\toprule
+Paper & Dataset & Method & Findings\\\midrule
+McIlroy-Young, Sen, Kleinberg, Anderson. \emph{Aligning Superhuman AI with Human Behavior: Chess as a Model System.} KDD 2020 & Millions of Lichess games, grouped by player rating & ``Maia'': deep residual networks trained to predict the human move, one model per rating band & Predicts human moves better than strong engines do (about half of the moves at each skill level), and the models capture skill-dependent behaviour\\
+Lai. \emph{Giraffe: Using Deep Reinforcement Learning to Play Chess.} arXiv:1509.01549, 2015 & Positions from self-play and game databases & Neural-network evaluation trained with temporal-difference learning, combined with search & A learned evaluation without hand-written chess knowledge reached roughly International-Master strength (as reported)\\
+Samuel. \emph{Some Studies in Machine Learning Using the Game of Checkers.} IBM J.\ Res.\ Dev.\ 3(3), 1959 & Recorded games and self-play & Learns the weights of an evaluation polynomial; uses minimax search & A program can learn a useful evaluation from experience and eventually play better than its author\\
+Knuth and Moore. \emph{An Analysis of Alpha-Beta Pruning.} Artificial Intelligence 6(4), 1975 & Analytical, no dataset & Alpha-beta pruning of minimax game trees & Pruning gives the same result as full minimax while examining far fewer positions; with good move ordering the search can go about twice as deep\\
+Meng et al. \emph{MLlib: Machine Learning in Apache Spark.} JMLR 17(34), 2016 & Benchmarks on large datasets & Distributed implementations of classification, regression and clustering plus the Pipelines API & Scalable training and tuning of standard models on a cluster, with a uniform API for feature transformers and estimators\\\bottomrule
+\end{tabular}\end{table}
+\textbf{Synthesis.} Samuel and Giraffe show that an evaluation can be \emph{learned} instead
+of hand-written; Knuth and Moore explain why a shallow search over such an evaluation is cheap;
+Maia shows that matching \emph{human} moves is a different goal from being strong, and that
+amateur games are a rich training signal. Maia and Giraffe use deep networks and heavy compute.
+We take the opposite end of the design space: simple models that Spark MLlib can train and tune
+at scale on a laptop, compared against each other and against trivial baselines, plugged into a
+search that is cheap enough to run in plain Python.
+
+\subsection{Data collection and preprocessing}
+\textbf{Acquisition.} We extended the data from two to six monthly Lichess dumps (January to
+June 2014; \texttt{scripts/fetch\_more\_months.sh}), parsed with \texttt{parse\_pgn.py} into one
+CSV of \textbf{4,862,872 games} (1.96~GB, no duplicate ids). The parts of this report before this
+section use only the first two months.
+
+\textbf{Filtering (Spark DataFrame).} We keep games that
+(i)~ended normally (\texttt{termination = Normal}: mate, resignation or agreed draw), because a
+game lost on the clock says little about the position, (ii)~have a decisive result (draws are
+only 3.2\% of games and would turn the label into three classes), (iii)~were played between two
+players rated 800--1500 (our ``low-Elo'' population; games with a missing rating fail this test
+and are dropped), and (iv)~lasted at least 12 half-moves. This leaves \textbf{575,245 games}.
+
+\textbf{Replay in Spark.} A position is not stored in the data, only the moves. A
+\texttt{mapPartitions} job replays every game with the \texttt{python-chess} library on all
+cores and samples every 4th position from half-move 8 onwards (skipping the memorised opening
+moves and avoiding near-duplicate neighbouring positions). The result is
+\textbf{7,654,150 labelled positions} (13.3 per game), produced in 206~s on 24 cores and stored as
+Parquet.
+
+\textbf{Features and label.} Each position becomes 768 binary piece-square indicators (6 piece
+types $\times$ 2 colours $\times$ 64 squares) plus 11 numbers: both ratings, their difference,
+the half-move number, the material balance in pawn units, side to move, whether the side to
+move is in check, and the four castling rights (module \texttt{chess\_features.py}, shared by
+training and the bot so both see identical features). The label is 1 if White won (52.05\% of
+positions).
+
+\textbf{Train/test split.} A hash of the game id puts 20\% of \emph{games} in the test set, so
+no game contributes positions to both sides: 6,121,278 training and 1,532,872 test positions.
+Splitting by position instead would leak, because positions of one game are highly similar.
+
+\subsection{Spark ML pipeline and parameter tuning}
+Every model is a Spark ML \texttt{Pipeline}: \texttt{StandardScaler} on the numeric features
+$\rightarrow$ \texttt{VectorAssembler} (board and scaled numbers, 779 features) $\rightarrow$
+estimator. Hyper-parameters are chosen by \texttt{CrossValidator} (3 folds, metric: area under
+the ROC curve) over a \texttt{ParamGrid}, and the best setting is refitted on a larger training sample.
+
+\begin{table}[H]\centering\small
+\caption{Parameter grids and the setting chosen by cross-validation.}
+\begin{tabular}{@{}p{3.5cm}p{6.2cm}p{4.2cm}@{}}\toprule
+Algorithm & Grid searched & Best\\\midrule
+Logistic regression & regParam $\{0, 10^{-5}, 10^{-4}, 10^{-3}\}$ $\times$ elasticNet $\{0, 0.5\}$ & regParam $10^{-3}$, elasticNet 0.5\\
+Naive Bayes (Bernoulli) & smoothing $\{0.1, 0.5, 1, 2\}$ & 0.1\\
+Multilayer perceptron & hidden layers $\{[32], [64], [128, 32]\}$, 40 iterations & one hidden layer of 32\\
+Random forest & trees $\{20, 40\}$ $\times$ max depth $\{6, 10\}$ & 40 trees, depth 10\\
+Gradient-boosted trees & max depth $\{3, 5\}$, 20 iterations & depth 5\\\bottomrule
+\end{tabular}\end{table}
+
+\textbf{Sample sizes.} Cross-validation used 150,000 rows (logistic regression, Naive Bayes) or
+100,000 rows (the others). The final fits used 3.0M rows for logistic regression and Naive
+Bayes but only 300,000 rows for the MLP and the two tree ensembles: with a 6~GB Spark heap on a
+7.8~GB machine, an MLP fit on 1M rows ran out of memory and took the JVM down with it, so
+each heavy model now runs in its own process on a smaller sample. This limits how fairly the
+models can be compared, which we address below.
+
+\subsection{Model evaluation and comparative analysis}
+All models are scored on the same 1,000,191 held-out test positions (a random subset of the
+1.53M, from games never seen in training).
+
+\begin{table}[H]\centering\small
+\caption{Test performance (positions from unseen games). AUC = area under the ROC curve.}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Model & Train rows & Test AUC & Accuracy & Log-loss & Fit (s)\\\midrule
+Baseline: always predict White wins & --- & 0.500 & 0.520 & 0.692 & ---\\
+Baseline: rating difference only & 3.0M & 0.643 & 0.599 & 0.659 & 5\\
+Baseline: material balance only & 3.0M & 0.773 & 0.687 & 0.553 & 2\\
+Baseline: rating diff.\ + material + side to move & 3.0M & 0.801 & 0.714 & 0.533 & 2\\\midrule
+Logistic regression (tuned) & 3.0M & \textbf{0.811} & 0.723 & 0.521 & 20\\
+Multilayer perceptron (tuned) & 0.3M & 0.810 & \textbf{0.724} & \textbf{0.518} & 34\\
+Gradient-boosted trees (tuned) & 0.3M & 0.808 & 0.719 & 0.525 & 14\\
+Random forest (tuned) & 0.3M & 0.785 & 0.708 & 0.621 & 9\\
+Naive Bayes (Bernoulli) & 3.0M & 0.513 & 0.627 & 0.646 & 1\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.78\linewidth]{endsem_models}
+\caption{Test AUC of the baselines (grey) and the MLlib models (blue).}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.42\linewidth]{endsem_phase}
+\caption{Accuracy of the logistic-regression evaluator by game phase.}
+\end{figure}
+
+\textbf{Observations.}
+\begin{enumerate}\itemsep0pt
+\item \textbf{The best models agree.} Logistic regression, the MLP and gradient-boosted trees
+all reach AUC $\approx 0.81$ and about 72\% accuracy, 20 points above the 52\% majority rate.
+\item \textbf{Most of the signal is material and ratings.} Three numbers (rating difference,
+material balance, side to move) already give AUC 0.801 and 71.4\% accuracy. The 768 piece-square
+features add only $+0.010$ AUC and $+0.9$ accuracy points. In this population, who is ahead in
+material and who is better rated explains most of what a position tells us; the rest is
+placement information that simple models capture only weakly.
+\item \textbf{Size-matched, the linear model is not beaten.} The MLP and the tree models saw
+300,000 rows, logistic regression 3.0M, so the table alone is not like-for-like. But logistic
+regression trained on only 250,000 rows already reaches AUC 0.8104 (Section~\ref{sec:endsem-scale}),
+so at comparable size it is on par with the MLP (0.810) and ahead of gradient-boosted trees
+(0.808) and the forest (0.785). Non-linear models bring no gain here, and ten times more data adds
+almost nothing for logistic regression (0.8104 $\rightarrow$ 0.8109 from 0.25M to 2M rows): the limit is the
+information in the features and the noise in the labels, not the amount of data.
+\item \textbf{Random forest} is weaker (0.785): depth-limited trees on 779 mostly-zero binary
+features split on a few squares, whereas additive models use all of them.
+\item \textbf{Naive Bayes is at chance} (0.513). It sees only the board and treats every
+piece-square as independent given the winner, which discards the material and rating
+information that carries the signal. It is the one model that does not fit this problem.
+\item \textbf{Accuracy grows through the game:} 61.7\% in the opening (half-moves 8--19),
+67.4\% in the middlegame, 75.6\% late in the middlegame and 85.5\% in the endgame, as expected
+since outcomes are decided later in the game.
+\item \textbf{The ceiling is low because the labels are noisy.} A 1200-rated player can throw
+away any position later in the game, so AUC 0.81 from a single position is a reasonable result
+and not a failure.
+\end{enumerate}
+
+\subsection{From model to bot}
+\textbf{Exporting the model.} Calling Spark for every position the search visits would take
+milliseconds each, so training happens in Spark and inference in plain NumPy. The logistic
+regression (779 weights, intercept, scaler mean and scale) and the MLP are exported to JSON; the
+exported models reproduce Spark's predictions on 300 test positions to within $2.2\times10^{-16}$.
+
+\textbf{Search.} The bot (\texttt{endsem\_bot.py}) runs negamax with alpha-beta pruning to a
+fixed \emph{depth} (1--3 half-moves), ordering captures first. A leaf is valued by the learned
+evaluator, $P(\text{side to move wins})$, with the rating features set to 1200 for both
+sides; checkmate and stalemate are scored exactly. There is no quiescence search, so the bot
+suffers a horizon effect, much as a human does.
+
+\textbf{Playing weakly on purpose.} The bot has two dials: \emph{depth}, and a \emph{margin}
+(0.02): it picks at random among all moves whose value is within the margin of the best. A depth-1
+or depth-2 bot grabs free pieces but misses deeper tactics. The bot is playable in a terminal
+(\texttt{python endsem\_bot.py play --depth 2}).
+
+\subsection{Bot evaluation}
+\textbf{Tournament.} A Spark job plays a round-robin of six players (random mover; material-only
+evaluation at depth 1 and 2; learned evaluation at depth 1, 2 and 3), 20 games per colour per
+pairing, 600 games in all, one game per Spark task. Games start with four random half-moves; a
+game still unfinished after 160 half-moves is decided by material (a lead of 3 pawns or more
+wins, otherwise a draw). Elo is fitted from the results with the random mover fixed at 0.
+
+\begin{table}[H]\centering\small
+\caption{Round-robin results (600 games). Elo is relative to the random mover only; it is not
+calibrated against rated humans.}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Player & Games & Points & Score (\%) & Elo vs random\\\midrule
+learned eval, depth 3 & 200 & 195.5 & 97.8 & +866\\
+learned eval, depth 2 & 200 & 140.0 & 70.0 & +593\\
+material only, depth 2 & 200 & 137.0 & 68.5 & +580\\
+learned eval, depth 1 & 200 & 61.5 & 30.8 & +271\\
+material only, depth 1 & 200 & 60.5 & 30.2 & +267\\
+random mover & 200 & 5.5 & 2.8 & 0\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Head-to-head score (\%) of the row player against the column player (both colours,
+40 games per cell). Names: m1/m2 = material only, ml1/ml2/ml3 = learned evaluation, depth 1/2/3.}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+ & random & m1 & m2 & ml1 & ml2 & ml3\\\midrule
+random & --- & 6 & 2 & 5 & 0 & 0\\
+m1 & 94 & --- & 2 & 51 & 2 & 1\\
+m2 & 98 & 98 & --- & 95 & 48 & 5\\
+ml1 & 95 & 49 & 5 & --- & 4 & 1\\
+ml2 & 100 & 98 & 52 & 96 & --- & 4\\
+ml3 & 100 & 99 & 95 & 99 & 96 & ---\\\bottomrule
+\end{tabular}\end{table}
+
+\textbf{Findings.} (i)~\textbf{Depth dominates strength}: each extra half-move of search wins
+at least 95\% of games (ml2 beats ml1 96\%, ml3 beats ml2 96\%). (ii)~\textbf{The learned
+evaluation is not measurably stronger than counting material}: at equal depth the two split the games
+(ml1 vs m1: 49\%, ml2 vs m2: 52\%; with 40 games the standard error is about 8 points). This
+matches the model comparison above, where material and ratings carried most of the signal.
+(iii)~72\% of the games reached the 160-half-move limit and were
+adjudicated by material, so the tournament mostly measures the ability to win material, not to
+deliver mate.
+
+\textbf{Agreement with human moves.} For 3,000 held-out positions from test games we ask which
+move a bot would play and compare it to the move the real 800--1500 player chose (top-1) or to
+its three best moves (top-3). A random legal move is the baseline.
+
+\begin{table}[H]\centering\small
+\caption{How often the bot's choice matches the human move (3,000 positions from unseen games).}
+\begin{tabular}{@{}lrr@{}}\toprule
+Player & Top-1 agreement & Top-3 agreement\\\midrule
+random legal move & 7.0\% & 17.6\%\\
+material only, depth 1 & 22.3\% & 37.3\%\\
+material only, depth 2 & 29.7\% & 47.4\%\\
+learned eval, depth 1 & 22.4\% & 40.0\%\\
+learned eval, depth 2 & \textbf{32.0\%} & \textbf{54.4\%}\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\linewidth]{endsem_tournament}\hfill
+\includegraphics[width=0.48\linewidth]{endsem_agreement}
+\caption{Left: tournament Elo relative to the random mover. Right: agreement with the human move.}
+\end{figure}
+
+Here the learned evaluation \emph{does} help: at depth 2 it picks the human move 32.0\% of the
+time against 29.7\% for material alone, and the human move is among its top three 54.4\% of the
+time against 47.4\% (the top-3 gain of 7 points is far outside the sampling error of about
+$\pm$1 point). The learned evaluator therefore does not make the bot much stronger but makes it
+more \emph{human-like}, which is the goal for a low-Elo bot. For comparison, Maia, a deep network
+trained for this purpose, matches about half of human moves; our simple models and shallow
+search reach about a third. The depth-3 bot is by far the strongest but less amateur-like; for a
+beginner-level opponent, depth 1 or 2 is the right setting.
+
+\subsection{Scalability and execution time}\label{sec:endsem-scale}
+We measured how each stage behaves as cores and data grow. Cores are varied with
+\texttt{local[N]}; each time is the wall-clock time of the whole job, including Spark start-up.
+The workloads are fixed: feature extraction over 30,000 games (about 392,000 positions) and a
+48-game bot tournament.
+
+\begin{table}[H]\centering\small
+\caption{Execution time against cores (\texttt{results/endsem\_scaling\_cores.csv}).}
+\begin{tabular}{@{}rrrrr@{}}\toprule
+Cores & Feature extraction (s) & Speed-up & Tournament (s) & Speed-up\\midrule
+1 & 62.0 & 1.00 & 27.5 & 1.00\
+2 & 34.4 & 1.80 & 15.8 & 1.74\
+4 & 22.6 & 2.74 & 10.4 & 2.64\
+8 & 17.8 & 3.48 & 8.5 & 3.24\
+24 & 16.4 & 3.78 & 8.0 & 3.44\\bottomrule
+\end{tabular}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Logistic-regression training against data size (24 cores;
+\texttt{results/endsem\_scaling\_rows.csv}).}
+\begin{tabular}{@{}rrr@{}}\toprule
+Training rows & Fit time (s) & Test AUC\\midrule
+249,673 & 5.8 & 0.8104\
+499,280 & 7.6 & 0.8106\
+999,377 & 10.9 & 0.8108\
+1,999,263 & 12.7 & 0.8109\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{endsem_scaling}
+\caption{Left: speed-up against cores (dashed: ideal). Right: logistic-regression training time against rows.}
+\end{figure}
+
+\textbf{Observations.}
+\begin{enumerate}\itemsep0pt
+\item \textbf{Both parallel jobs speed up 3.4--3.8$\times$ on 24 logical cores}, with good efficiency up
+to four cores (2.6--2.7$\times$) and diminishing returns after eight. Part of the reason is a fixed cost
+that does not shrink with cores (Spark start-up, scanning the CSV, scheduling): with only 16~s left,
+Amdahl's law limits the gain. The full-size run confirms this: 7.65M positions in 206~s is
+37,000 positions per second, against 24,000 per second for the small 392,000-position job. The 24
+logical cores are also fewer physical cores (hyper-threads and slower efficiency cores), as in the
+cluster experiment of Section~\ref{sec:cluster}.
+\item \textbf{Partitioning matters for load balance.} Games vary from a few moves to well over a hundred, so
+the games are repartitioned into 48 partitions before the replay, and the tournament splits its games
+into four times as many Spark tasks as cores; otherwise one long game can leave cores idle at the end of the job.
+\item \textbf{Training time grows slowly with data} (eight times the rows costs only 2.2 times the time),
+because per-iteration overheads dominate for small samples. Test AUC is already flat at 250,000 rows, so
+the extra data buys almost no accuracy for this model.
+\item \textbf{Memory, not time, is the limit in local mode.} The MLP fit on 1M rows exhausted the
+6~GB heap and crashed the JVM, which is why the heavy models were fitted on 300,000 rows. A cluster with
+more memory, such as the Standalone cluster of Section~\ref{sec:cluster} on larger machines, would lift this limit.
+\item \textbf{Totals at full size:} feature extraction 206~s (7.65M positions), 85~s to cross-validate
+logistic regression's eight settings, 20~s for its final fit on 3.0M rows, and a 600-game tournament in 299~s
+of wall time for 5,145~s of game time (17$\times$ parallel efficiency on 24 logical cores).
+\end{enumerate}
+
+
+\subsection{Limitations of the end-semester work}
+The rating-calibrated strength of the bot is unknown: Elo is measured only against the other
+bots. The data are early-Lichess (first half of 2014) games, labelled by game result, which is
+noisy. The MLP and tree models were trained on 300,000 rows because of memory, so their
+comparison with logistic regression is not size-matched. The search runs in Python on the driver
+and is not itself distributed; Spark is used for data preparation, training, tuning and the
+tournament. Finally, the tournament adjudicates unfinished games by material, which favours
+material-seeking play.
+
+%------------------------------------------------------------------
 \section{Results and Discussion}
 \begin{itemize}\itemsep1pt
 \item \textbf{Scale.} 1.39M games / 93.3M tokens processed on one laptop: the full RDD job
@@ -515,10 +844,21 @@ rate limiting (\texttt{maxOffsetsPerTrigger}), and event-time windows with a wat
 A 1\% sample and a 117~KB Bloom filter answer stream questions with fixed memory.
 \item \textbf{Data quality.} 0.33\% of rows needed removal, mostly correspondence games
 without a clock.
+\item \textbf{Machine learning (end-semester).} Five MLlib models were tuned and compared on
+7.65M positions from 575,245 amateur games. Logistic regression, the MLP and gradient-boosted
+trees all reach test AUC $\approx 0.81$ (72\% accuracy); a three-number baseline reaches 0.80, and
+Naive Bayes is at chance. Size-matched, the linear model is not beaten, and more data adds almost
+nothing (AUC 0.8104 at 0.25M rows, 0.8109 at 2M).
+\item \textbf{The bot.} Search depth dominates strength (each extra half-move wins at least 95\% of
+games); the learned evaluation is no stronger than material counting at equal depth, but it matches
+the human move more often (depth 2: 32.0\% vs 29.7\% top-1, 54.4\% vs 47.4\% top-3).
+\item \textbf{Scalability of the ML pipeline.} Feature extraction and the tournament speed up
+3.4--3.8$\times$ on 24 logical cores; training time grows 2.2$\times$ for 8$\times$ more rows; memory, not time,
+limits local-mode training.
 \item \textbf{Limits.} The cluster is eight worker processes on one machine, so it shares
-memory bandwidth and disk and has no real network between nodes; the data covers two
-months of 2014 (early Lichess, not modern play); the live feed only sees the high-rated games
-shown on Lichess TV.
+memory bandwidth and disk and has no real network between nodes; the first parts use two
+months of 2014 and the end-semester part six (early Lichess, not modern play); the live feed only sees the high-rated games
+shown on Lichess TV; the bot's strength is measured only against other bots, not against rated humans.
 \end{itemize}
 
 %------------------------------------------------------------------
@@ -529,8 +869,16 @@ aggregation and SQL (C), a measured RDD$\rightarrow$DataFrame workflow (D), and 
 with DStreams, Structured Streaming, a Kafka topic with event-time windows, stream sampling and
 a Bloom filter, and a live feed from lichess.org. A Standalone cluster run showed how the same
 jobs scale with executors. The analysis recovered known chess regularities from data alone,
-which also validates the pipeline. Every number in this report comes from the files in
-\texttt{results/}, produced by \texttt{scripts/run\_all.sh}.
+which also validates the pipeline.
+
+The end-semester project then used the same stack for machine learning: 4.86M games became 7.65M
+labelled positions, five MLlib algorithms were tuned and compared against baselines, and the best
+model became the evaluation function of a depth-limited alpha-beta bot. The honest findings are that
+material and ratings carry most of the predictive signal, that a linear model matches or beats
+the non-linear ones at equal data size, that search depth matters far more than the evaluation for
+strength, and that the learned evaluation nonetheless makes the bot choose human moves more often.
+Every number in this report comes from the files in
+\texttt{results/}, produced by \texttt{scripts/run\_all.sh} and \texttt{scripts/endsem\_run.sh}.
 
 \textbf{Future scope.}
 \begin{itemize}\itemsep0pt
@@ -541,8 +889,11 @@ partitioned by month, so queries read only the columns and months they need.
 \item Apply the course's mining methods at scale: MinHash LSH on move shingles to find
 near-identical games, PageRank on the player graph, FP-Growth on move sequences, and ALS to
 recommend openings to players.
-\item Use Spark MLlib to predict game results from ratings, opening and time control, and
-compare the model with the Elo expected score.
+\item Calibrate the bot against rated humans (for example by playing it on Lichess) to put a real
+Elo on it; add a quiescence search and richer features (mobility, king safety, pawn structure) to see
+whether the evaluation can beat material counting in strength.
+\item Train the MLP and tree models on the full 3M rows on a cluster with more memory, and compare
+them with a deep network that predicts the human move directly, as Maia does.
 \end{itemize}
 
 \section*{References}
@@ -568,5 +919,13 @@ Software 11(1), 1985.
 \item J.~Leskovec, A.~Rajaraman and J.~D.~Ullman. \emph{Mining of Massive Datasets}, 3rd ed.
 Cambridge University Press, 2020 (Ch.~4, Mining Data Streams).
 \item Lichess API documentation. \url{https://lichess.org/api}
+\item R.~McIlroy-Young, S.~Sen, J.~Kleinberg and A.~Anderson. \emph{Aligning Superhuman AI with
+Human Behavior: Chess as a Model System.} KDD 2020.
+\item M.~Lai. \emph{Giraffe: Using Deep Reinforcement Learning to Play Chess.} arXiv:1509.01549, 2015.
+\item A.~L.~Samuel. \emph{Some Studies in Machine Learning Using the Game of Checkers.} IBM Journal of
+Research and Development 3(3), 1959.
+\item D.~E.~Knuth and R.~W.~Moore. \emph{An Analysis of Alpha-Beta Pruning.} Artificial Intelligence 6(4), 1975.
+\item X.~Meng et al. \emph{MLlib: Machine Learning in Apache Spark.} Journal of Machine Learning Research 17(34), 2016.
+\item \texttt{python-chess} library. \url{https://python-chess.readthedocs.io}
 \end{enumerate}\end{small}
 \end{document}

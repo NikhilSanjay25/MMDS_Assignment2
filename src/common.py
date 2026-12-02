@@ -29,6 +29,10 @@ def get_spark(name, master=None, **conf):
     master = master or os.environ.get("SPARK_MASTER", "local[*]")
     builder = SparkSession.builder.master(master)
     conf.setdefault("spark__driver__memory", os.environ.get("MMDS_DRIVER_MEMORY", "6g"))
+    if os.name != "nt" and master.startswith("local"):
+        # WSL2 only forwards localhost:4040 to Windows when the UI listens on all interfaces
+        # (cluster runs keep 127.0.0.1: executors must be able to reach the driver)
+        os.environ["SPARK_LOCAL_IP"] = "0.0.0.0"
     conf.setdefault("spark__sql__shuffle__partitions", "16")
     conf.setdefault("spark__sql__session__timeZone", "UTC")   # Lichess timestamps are UTC
     for k, v in conf.items():

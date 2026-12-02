@@ -1,7 +1,6 @@
-your 131072x1 screen size is bogus. expect trouble
 Setting default log level to "WARN".
 To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
-26/11/22 13:58:59 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/02 14:23:28 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
 +---------+------+----------+---------+-----------+
 | category| games|avg_rating|avg_plies|white_score|
 +---------+------+----------+---------+-----------+
@@ -144,12 +143,12 @@ only showing top 5 rows
   },
   "clean_rows": 1385409,
   "removed_rows": 4585,
-  "query_seconds": 37.7,
+  "query_seconds": 12.6,
   "environment": {
     "python": "3.11.11",
     "pyspark": "3.5.3",
-    "os": "Linux 5.15.167.4-microsoft-standard-WSL2",
-    "cpus": 20,
+    "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+    "cpus": 24,
     "master": "local[*]"
   }
 }

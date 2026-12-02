@@ -46,3 +46,34 @@ figures are read from `../figures`).
 
 `tools/winutils_shim.cs` is only for running Parts B-D natively on Windows
 (build with `csc.exe -out:hadoop/bin/winutils.exe tools/winutils_shim.cs`).
+
+## End-semester project: a low-Elo chess bot with Spark MLlib
+
+Extends the same data into a machine-learning project (report Section "End-Semester Project").
+It uses six months of Lichess games (4.86M games), replays the low-rated ones into 7.65M labelled
+positions with Spark, tunes and compares five MLlib models, and drives an alpha-beta chess bot
+with the best exported evaluator.
+
+```bash
+bash scripts/endsem_run.sh                          # every step (~2 h), logs in results/logs/
+bash scripts/endsem_run.sh train tournament         # or individual steps
+python src/endsem_bot.py play --depth 2 --color white     # play against the bot (after `source ~/mmds/env.sh`)
+```
+
+| Step | Script | What it does |
+|---|---|---|
+| `data` | `scripts/fetch_more_months.sh` | downloads Jan-Jun 2014 and merges them into `~/mmds/data/lichess_games_large.csv` |
+| `features` | `src/endsem_features.py` | games -> 7.65M labelled positions (python-chess in `mapPartitions`), Parquet |
+| `train` | `src/endsem_train.py` | Spark ML pipeline, `CrossValidator`, LR / NB / MLP / RF / GBT vs baselines; exports `models/eval_*.json` |
+| `tournament` | `src/endsem_tournament.py tournament` | round-robin of random / material / learned-eval bots, one Spark task per game |
+| `agreement` | `src/endsem_tournament.py agreement` | how often the bot picks the move a real 800-1500 player chose |
+| `scaling` | `src/endsem_scaling.py` | feature extraction and tournament time vs cores; LR training time vs rows |
+| `figures` | `src/make_figures.py` | figures for the report and slides |
+
+`src/chess_features.py` (board -> features) is shared by training and the bot, so they cannot disagree.
+`scripts/py.sh script.py` runs any script of `src/` inside the Linux environment. WSL2 needs about 7 GB of
+RAM for the 6 GB Spark heap (`MMDS_DRIVER_MEMORY`); each heavy model trains in its own process so an
+out-of-memory failure cannot take the others down.
+
+`python scripts/update_deck.py` appends the end-semester slides to the presentation (run it once on the
+committed deck) and reads every number from `results/`.

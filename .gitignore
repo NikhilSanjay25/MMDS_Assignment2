@@ -48,3 +48,15 @@ Thumbs.db
 .idea/
 .claude/
 ~$*
+
+# Large generated or downloaded binaries (GitHub rejects files over 100 MB): never push these
+*.parquet
+*.pgn
+*.pgn.zst
+*.zst
+*.part
+*.tgz
+*.tar.gz
+*.jar
+*.zip
+scaling_tmp*/
