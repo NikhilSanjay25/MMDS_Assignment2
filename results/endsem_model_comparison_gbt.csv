@@ -1,0 +1,2 @@
+model,features,train_rows,cv_auc,best_params,tune_seconds,fit_seconds,test_auc,test_accuracy,test_logloss,test_precision,test_recall,test_f1,tp,fp,tn,fn
+Gradient-Boosted Trees,board + numeric,299800,0.8067,"{""maxDepth"": 5}",46.9,14.6,0.8075,0.7192,0.5246,0.7269,0.7376,0.7322,383931,144258,335422,136580

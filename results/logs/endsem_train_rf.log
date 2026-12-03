@@ -1,13 +1,13 @@
-your 131072x1 screen size is bogus. expect trouble
 Setting default log level to "WARN".
 To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
-26/12/02 15:24:11 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/03 03:12:08 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/03 03:12:08 WARN Utils: Service 'SparkUI' could not bind on port 4040. Attempting port 4041.
 positions: train 6,121,278  test 1,532,872 (evaluating on 1,000,191)
 LR/NB training rows 399,621
 Random Forest: CV AUCs [np.float64(0.7624), np.float64(0.7788), np.float64(0.778), np.float64(0.7881)] -> best {'numTrees': 40, 'maxDepth': 10}
-{'model': 'Random Forest', 'features': 'board + numeric', 'train_rows': 299800, 'cv_auc': np.float64(0.7881), 'best_params': '{"numTrees": 40, "maxDepth": 10}', 'tune_seconds': 38.6, 'fit_seconds': 8.6, 'test_auc': 0.7851, 'test_accuracy': 0.7076, 'test_logloss': 0.6212}
+{'model': 'Random Forest', 'features': 'board + numeric', 'train_rows': 299800, 'cv_auc': np.float64(0.7881), 'best_params': '{"numTrees": 40, "maxDepth": 10}', 'tune_seconds': 36.8, 'fit_seconds': 7.6, 'test_auc': 0.7851, 'test_accuracy': 0.7076, 'test_logloss': 0.6212, 'test_precision': 0.6934, 'test_recall': 0.7854, 'test_f1': 0.7366, 'tp': 408833, 'fp': 180762, 'tn': 298918, 'fn': 111678}
            model  test_auc  test_accuracy  test_logloss  fit_seconds
-0  Random Forest    0.7851         0.7076        0.6212          8.6
+0  Random Forest    0.7851         0.7076        0.6212          7.6
 {
   "positions_train_total": 6121278,
   "positions_test_total": 1532872,
@@ -16,7 +16,7 @@ Random Forest: CV AUCs [np.float64(0.7624), np.float64(0.7788), np.float64(0.778
   "white_win_rate_train": 0.5193,
   "cv_rows": 100000,
   "cv_folds": 3,
-  "seconds_total": 62.0,
+  "seconds_total": 59.3,
   "master": "local[*]",
   "default_parallelism": 24
 }

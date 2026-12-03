@@ -57,6 +57,9 @@ with the best exported evaluator.
 bash scripts/endsem_run.sh                          # every step (~2 h), logs in results/logs/
 bash scripts/endsem_run.sh train tournament         # or individual steps
 python src/endsem_bot.py play --depth 2 --color white     # play against the bot (after `source ~/mmds/env.sh`)
+python src/endsem_web.py                                  # or play in the browser at http://localhost:8000
+                                                          # (?moves=e2e4,e7e5&select=g1 opens a position; figures/web_ui.png,
+                                                          #  used by the slides and the report, is a headless-Chrome screenshot of one)
 ```
 
 | Step | Script | What it does |

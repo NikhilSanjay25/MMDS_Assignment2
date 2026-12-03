@@ -6,7 +6,7 @@
   "white_win_rate_train": 0.5193,
   "cv_rows": 100000,
   "cv_folds": 3,
-  "seconds_total": 222.4,
+  "seconds_total": 245.7,
   "master": "local[*]",
   "default_parallelism": 24
 }

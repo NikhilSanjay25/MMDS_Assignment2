@@ -1,8 +1,9 @@
 {
   "mode": "agreement",
   "positions": 3000,
-  "wall_seconds": 27.3,
+  "wall_seconds": 34.2,
   "master": "local[*]",
   "cores": 24,
-  "model": "eval_lr.json"
+  "model": "eval_lr.json",
+  "search": "mate-aware"
 }

@@ -9,7 +9,7 @@
 \newcommand{\testPos}{1,532,872}
 \newcommand{\testEval}{1,000,191}
 \newcommand{\posRate}{37,000}
-\newcommand{\posRateSmall}{24,000}
+\newcommand{\posRateSmall}{31,000}
 \newcommand{\rddSeconds}{11.0}
 \newcommand{\dfSeconds}{12.6}
 \newcommand{\stageParse}{2.1}
@@ -24,24 +24,24 @@ LR & regParam $\{0,10^{-5},10^{-4},10^{-3}\}$ $\times$ elasticNet $\{0,0.5\}$ & 
 MLP & hidden $\{[32],[64],[128,32]\}$ & [32]\\
 GBT & depth $\{3,5\}$, 20 iterations & depth 5\\
 RF & trees $\{20,40\}$ $\times$ depth $\{6,10\}$ & 40 trees, depth 10\\
-NB & smoothing $\{0.1,0.5,1,2\}$ & 0.1$^{\ast}$\\\bottomrule
+NB & smoothing $\{0.1,0.5,1,2\}$ & 0.1\\\bottomrule
 \end{tabular}}
 \newcommand{\ModelTable}{%
-\begin{tabular}{@{}lrrrrr@{}}\toprule
-Model & Train rows & AUC & Accuracy & Log-loss & Fit (s)\\\midrule
-Majority class & --- & 0.500 & 0.520 & 0.692 & ---\\
-Rating difference & 3.0M & 0.643 & 0.599 & 0.659 & 5\\
-Material balance & 3.0M & 0.773 & 0.687 & 0.553 & 2\\
-Rating + material + side & 3.0M & 0.801 & 0.714 & 0.533 & 2\\\midrule
-Logistic regression & 3.0M & \textbf{0.811} & 0.723 & 0.521 & 20\\
-Multilayer perceptron & 0.3M & 0.810 & \textbf{0.724} & 0.518 & 34\\
-Gradient-boosted trees & 0.3M & 0.808 & 0.719 & 0.525 & 14\\
-Random forest & 0.3M & 0.785 & 0.708 & 0.621 & 9\\
-Naive Bayes (Bernoulli) & 3.0M & ---$^{\ast}$ & 0.627 & 0.646 & 1\\\bottomrule
+\begin{tabular}{@{}lrrrrrrrr@{}}\toprule
+Model & Train rows & AUC & Accuracy & Precision & Recall & F1 & Log-loss & Fit (s)\\\midrule
+Majority class & --- & 0.500 & 0.520 & --- & --- & --- & 0.692 & ---\\
+Rating difference & 3.0M & 0.643 & 0.599 & 0.604 & 0.667 & 0.634 & 0.659 & 53\\
+Material balance & 3.0M & 0.773 & 0.687 & 0.666 & 0.799 & 0.727 & 0.553 & 26\\
+Rating + material + side & 3.0M & 0.801 & 0.714 & 0.712 & 0.757 & 0.734 & 0.533 & 19\\\midrule
+Logistic regression & 3.0M & 0.811 & 0.723 & 0.723 & 0.760 & 0.741 & 0.521 & 63\\
+Multilayer perceptron & 0.3M & \textbf{0.812} & \textbf{0.724} & 0.725 & 0.756 & 0.740 & 0.518 & 34\\
+Gradient-boosted trees & 0.3M & 0.808 & 0.719 & 0.727 & 0.738 & 0.732 & 0.525 & 15\\
+Random forest & 0.3M & 0.785 & 0.708 & 0.693 & 0.785 & 0.737 & 0.621 & 8\\
+Naive Bayes (Bernoulli) & 3.0M & 0.680 & 0.627 & 0.631 & 0.683 & 0.656 & 0.646 & 2\\\bottomrule
 \end{tabular}}
 \newcommand{\aucLR}{0.811}
 \newcommand{\accLR}{72.3\%}
-\newcommand{\aucMLP}{0.810}
+\newcommand{\aucMLP}{0.812}
 \newcommand{\accMLP}{72.4\%}
 \newcommand{\aucGBT}{0.808}
 \newcommand{\accGBT}{71.9\%}
@@ -52,12 +52,18 @@ Naive Bayes (Bernoulli) & 3.0M & ---$^{\ast}$ & 0.627 & 0.646 & 1\\\bottomrule
 \newcommand{\aucGain}{0.010}
 \newcommand{\accGain}{0.9}
 \newcommand{\majAcc}{52.0\%}
-\newcommand{\tuneLR}{85}
-\newcommand{\fitLR}{20}
-\newcommand{\NBtext}{reaches 62.7\% accuracy, the weakest of the five MLlib models. It sees only the board and treats the 768 piece-square flags as independent given the result, so it cannot use the ratings and counts correlated evidence several times. We do not report its AUC: our run ranked positions by Spark's \texttt{rawPrediction}, which for Naive Bayes is an unnormalised log joint likelihood and not a valid ranking score}
-\newcommand{\NBnote}{\\[2pt]{\footnotesize $^{\ast}$Not a valid score in this run; see the text.}}
-\newcommand{\ConfusionFloat}{}
-\newcommand{\ConfusionText}{}
+\newcommand{\tuneLR}{458}
+\newcommand{\fitLR}{63}
+\newcommand{\NBtext}{reaches AUC 0.680 and 62.7\% accuracy, the weakest of the five MLlib models. It sees only the board and treats the 768 piece-square flags as independent given the result, so it cannot use the ratings and counts correlated evidence several times, and its probabilities are poorly calibrated (log-loss 0.646). Its AUC must be computed from the normalised class probability: Spark's \texttt{rawPrediction} for Naive Bayes is an unnormalised log joint likelihood and does not rank positions}
+\newcommand{\NBnote}{}
+\newcommand{\CMtab}{%
+\begin{tabular}{@{}lrr@{}}\toprule
+Actual & Predicted White & Predicted Black\\\midrule
+White won & 395,410 (39.5\%) & 125,101 (12.5\%)\\
+Black won & 151,834 (15.2\%) & 327,846 (32.8\%)\\\bottomrule
+\end{tabular}}
+\newcommand{\ConfusionFloat}{\begin{table}[t]\centering\footnotesize\caption{Confusion matrix of logistic regression on the test positions}\label{tab:cm}\CMtab\end{table}}
+\newcommand{\ConfusionText}{ The confusion matrix of the chosen evaluator (Table~\ref{tab:cm}) shows precision 0.723 and recall 0.760 for White wins (F1 0.741), against a base rate of \whiteRate.}
 \newcommand{\accOpening}{61.7\%}
 \newcommand{\accMiddle}{67.4\%}
 \newcommand{\accLate}{75.6\%}
@@ -65,25 +71,25 @@ Naive Bayes (Bernoulli) & 3.0M & ---$^{\ast}$ & 0.627 & 0.646 & 1\\\bottomrule
 \newcommand{\CoreTable}{%
 \begin{tabular}{@{}rrrrr@{}}\toprule
 Cores & Features (s) & Speed-up & Tournament (s) & Speed-up\\\midrule
-1 & 62.0 & 1.00 & 27.5 & 1.00\\
-2 & 34.4 & 1.80 & 15.8 & 1.74\\
-4 & 22.6 & 2.74 & 10.4 & 2.64\\
-8 & 17.8 & 3.48 & 8.5 & 3.24\\
-24 & 16.4 & 3.78 & 8.0 & 3.44\\\bottomrule
+1 & 60.0 & 1.00 & 19.5 & 1.00\\
+2 & 34.0 & 1.76 & 12.7 & 1.54\\
+4 & 20.9 & 2.87 & 7.7 & 2.53\\
+8 & 15.5 & 3.87 & 5.6 & 3.48\\
+24 & 12.5 & 4.80 & 4.9 & 3.98\\\bottomrule
 \end{tabular}}
-\newcommand{\spMin}{3.4}
-\newcommand{\spMax}{3.8}
-\newcommand{\spFour}{2.6--2.7}
+\newcommand{\spMin}{4.0}
+\newcommand{\spMax}{4.8}
+\newcommand{\spFour}{2.5--2.9}
 \newcommand{\maxCores}{24}
 \newcommand{\RowTable}{%
 \begin{tabular}{@{}rrr@{}}\toprule
 Training rows & Fit time (s) & Test AUC\\\midrule
-249,673 & 5.8 & 0.8104\\
-499,280 & 7.6 & 0.8106\\
-999,377 & 10.9 & 0.8108\\
-1,999,263 & 12.7 & 0.8109\\\bottomrule
+249,673 & 5.7 & 0.8104\\
+499,280 & 6.8 & 0.8106\\
+999,377 & 8.5 & 0.8108\\
+1,999,263 & 10.8 & 0.8109\\\bottomrule
 \end{tabular}}
-\newcommand{\rowsFactor}{2.2}
+\newcommand{\rowsFactor}{1.9}
 \newcommand{\aucSmall}{0.8104}
 \newcommand{\aucLarge}{0.8109}
 \newcommand{\ClusterTable}{%
@@ -97,40 +103,40 @@ Exec. & Cores & RDD (s) & Speed-up & DF (s) & Speed-up\\\midrule
 \newcommand{\TournamentTable}{%
 \begin{tabular}{@{}lrr@{\hskip 1.5em}rrrrrr@{}}\toprule
 Player & Score (\%) & Elo & rand & m1 & m2 & ml1 & ml2 & ml3\\\midrule
-learned eval, depth 3 (ml3) & 97.8 & +866 & 100 & 99 & 95 & 99 & 96 & ---\\
-learned eval, depth 2 (ml2) & 70.0 & +593 & 100 & 98 & 53 & 96 & --- & 4\\
-material only, depth 2 (m2) & 68.5 & +580 & 98 & 98 & --- & 95 & 48 & 5\\
-learned eval, depth 1 (ml1) & 30.8 & +271 & 95 & 49 & 5 & --- & 4 & 1\\
-material only, depth 1 (m1) & 30.2 & +267 & 94 & --- & 3 & 51 & 3 & 1\\
-random mover (rand) & 2.8 & +0 & --- & 6 & 3 & 5 & 0 & 0\\\bottomrule
+learned eval, depth 3 (ml3) & 98.8 & +934 & 100 & 100 & 99 & 100 & 95 & ---\\
+learned eval, depth 2 (ml2) & 71.5 & +656 & 100 & 98 & 56 & 99 & --- & 5\\
+material only, depth 2 (m2) & 68.5 & +629 & 100 & 100 & --- & 98 & 44 & 1\\
+learned eval, depth 1 (ml1) & 30.5 & +305 & 99 & 50 & 3 & --- & 1 & 0\\
+material only, depth 1 (m1) & 30.0 & +300 & 98 & --- & 0 & 50 & 3 & 0\\
+random mover (rand) & 0.8 & +0 & --- & 3 & 0 & 1 & 0 & 0\\\bottomrule
 \end{tabular}}
 \newcommand{\tGames}{600}
 \newcommand{\tPairGames}{40}
-\newcommand{\tWall}{299}
-\newcommand{\tTask}{5,145}
-\newcommand{\tParallel}{17}
-\newcommand{\tAdj}{72\%}
-\newcommand{\tAdjMeaning}{, so the tournament mostly measures the ability to win material}
+\newcommand{\tWall}{248}
+\newcommand{\tTask}{3,621}
+\newcommand{\tParallel}{15}
+\newcommand{\tAdj}{16\%}
+\newcommand{\tAdjMeaning}{, so for those games it measures the ability to win material, not to give mate}
 \newcommand{\pairSE}{8}
-\newcommand{\mlOne}{49\%}
-\newcommand{\mlTwo}{53\%}
-\newcommand{\depthTwo}{96\%}
-\newcommand{\depthThree}{96\%}
+\newcommand{\mlOne}{50\%}
+\newcommand{\mlTwo}{56\%}
+\newcommand{\depthTwo}{99\%}
+\newcommand{\depthThree}{95\%}
 \newcommand{\mateVerdict}{not measurably stronger than counting material at equal depth}
 \newcommand{\AgreeTable}{%
 \begin{tabular}{@{}lrr@{}}\toprule
 Player & Top-1 & Top-3\\\midrule
 random legal move & 7.0\% & 17.6\%\\
 material only, depth 1 & 22.3\% & 37.3\%\\
-material only, depth 2 & 29.7\% & 47.4\%\\
+material only, depth 2 & 30.5\% & 48.3\%\\
 learned eval, depth 1 & 22.4\% & 40.0\%\\
-learned eval, depth 2 & 32.0\% & 54.4\%\\\bottomrule
+learned eval, depth 2 & 32.8\% & 55.2\%\\\bottomrule
 \end{tabular}}
 \newcommand{\agreeN}{3,000}
-\newcommand{\topOneMat}{29.7\%}
-\newcommand{\topThreeMat}{47.4\%}
-\newcommand{\topOneLearn}{32.0\%}
-\newcommand{\topThreeLearn}{54.4\%}
+\newcommand{\topOneMat}{30.5\%}
+\newcommand{\topThreeMat}{48.3\%}
+\newcommand{\topOneLearn}{32.8\%}
+\newcommand{\topThreeLearn}{55.2\%}
 \newcommand{\topThreeGain}{6.9}
-\newcommand{\SearchNote}{\textbf{Caveat.} The tournament and move-agreement results below were produced before we corrected an error in the search: at depth 2 it undervalued giving checkmate and at depth 3 it overlooked the opponent's mate threats. The code is fixed and covered by tests, but these numbers still describe the earlier version. The error probably raised the share of unfinished games.}
-\newcommand{\timeStamp}{before re-run}
+\newcommand{\SearchNote}{}
+\newcommand{\timeStamp}{final}

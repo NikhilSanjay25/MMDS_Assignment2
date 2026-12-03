@@ -331,6 +331,20 @@ positions.
 The bot is weak on purpose. One dial is depth. The other is a margin of 0.02: it picks at random among all moves within 0.02 of the
 best. There is no quiescence search, so like a human it misjudges positions in the middle of an exchange.
 
+\textbf{Web interface.} To make the bot usable by people, \texttt{endsem\_web.py} serves a chess board in the browser
+(Fig.~\ref{fig:ui}). It needs only the Python standard library, \texttt{python-chess} and NumPy, not Spark. The page sends the
+full move list with every request; the server replays it, checks that each move is legal, lets the bot answer and returns the
+new position, the legal moves and the model's $P(\text{White wins})$, which the page draws as an evaluation bar. Because the
+server keeps no game state, undo and new games are trivial, and the evaluation sees the real move number, which is one of its
+features. At depth 2 the bot answers in well under a second.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{web_ui}
+\caption{Playing the bot in the browser. The selected knight's legal moves are shown as dots, the bot's last move in yellow,
+and the bar on the left is the learned model's probability that White wins.}
+\label{fig:ui}
+\end{figure}
+
 \subsection{Tournament}
 A Spark job plays a round-robin of six players, one game per task: a random mover, a material-counting evaluation at depths 1 and
 2, and the learned evaluation at depths 1 to 3. Each pairing plays \tPairGames{} games, \tGames{} in all. Games start with four random
@@ -475,7 +489,7 @@ host, so it has no real network between nodes. (vi)~The data is from the first h
 We turned \rawGames{} Lichess games into \positions{} labelled positions, tuned and compared five Spark MLlib models, and used the
 best linear one as the evaluation of a chess bot. Material and ratings carry most of the predictive signal, a linear model is as good as the
 non-linear ones, and search depth matters far more than the evaluation for strength, yet the learned evaluation makes the bot
-choose human moves more often. The same stack handled replayed and live streams with Kafka, and the experiments showed where Spark jobs stop
+choose human moves more often. A browser interface makes the bot playable by anyone. The same stack handled replayed and live streams with Kafka, and the experiments showed where Spark jobs stop
 scaling on a single host.
 
 Future work is to run the cluster on several machines with data on HDFS or S3; train the MLP and trees on all rows there; add

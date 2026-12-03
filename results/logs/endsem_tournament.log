@@ -1,14 +1,13 @@
-your 131072x1 screen size is bogus. expect trouble
 Setting default log level to "WARN".
 To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
-26/12/02 15:26:57 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/03 03:14:30 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
     player  games  points  score_pct  elo_vs_random
-      ml:3    200   195.5       97.8            866
-      ml:2    200   140.0       70.0            593
-material:2    200   137.0       68.5            580
-      ml:1    200    61.5       30.8            271
-material:1    200    60.5       30.2            267
-    random    200     5.5        2.8              0
+      ml:3    200   197.5       98.8            934
+      ml:2    200   143.0       71.5            656
+material:2    200   137.0       68.5            629
+      ml:1    200    61.0       30.5            305
+material:1    200    60.0       30.0            300
+    random    200     1.5        0.8              0
 {
   "mode": "tournament",
   "players": [
@@ -20,12 +19,13 @@ material:1    200    60.5       30.2            267
     "ml:3"
   ],
   "games": 600,
-  "wall_seconds": 299.0,
-  "task_seconds_total": 5145.2,
-  "adjudicated_pct": 72.2,
-  "avg_plies": 141.9,
+  "wall_seconds": 247.8,
+  "task_seconds_total": 3621.4,
+  "adjudicated_pct": 15.8,
+  "avg_plies": 94.2,
   "master": "local[*]",
   "cores": 24,
   "model": "eval_lr.json",
-  "margin": 0.02
+  "margin": 0.02,
+  "search": "mate-aware"
 }

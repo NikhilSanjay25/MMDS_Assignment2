@@ -209,7 +209,7 @@ s = keep(2, "Here is the whole project in one slide. First part: 1.39 million re
 ps = box(s, "TextBox 4")
 set_text(ps[2], f"End-semester project: the data grows to {f['raw_games'] / 1e6:.2f} million games and {f['positions'] / 1e6:.2f} million labelled positions. Five Spark MLlib models are tuned and "
          f"compared with baselines. The best reach test AUC {rnd(m.loc[R.LR, 'test_auc'], 2)}, but three numbers (rating difference, material, side to move) already reach {rnd(m.loc[R.BASE3, 'test_auc'], 2)}.")
-set_text(ps[3], f"The logistic regression drives an alpha-beta chess bot. Search depth dominates its strength; the learned evaluation is {R.verdict()}, but it picks the human move more often "
+set_text(ps[3], f"The logistic regression drives an alpha-beta chess bot that can be played in a browser. Search depth dominates its strength; the learned evaluation is {R.verdict()}, but it picks the human move more often "
          f"({pct(R.agree.loc['ml:2', 'top1_agreement'])} against {pct(R.agree.loc['material:2', 'top1_agreement'])} top-1 at depth 2).")
 
 # ---- FROM ---------------------------------------------------------------------------------------------
@@ -260,21 +260,8 @@ retext(box(s, "Rectangle 6")[3], "6.4 s", f"{t_parse:.1f} s")
 retext(box(s, "Rectangle 7")[3], "4.5 s + 7.2 s", f"{t_conv:.1f} s + {t_mat:.1f} s")
 retext(box(s, "Rectangle 8")[3], "3.4 s", f"{t_an:.1f} s")
 keep(17)
-s = keep(18)
-log = [ln.rstrip() for ln in open(os.path.join(R.RES, "logs", "part_e_dstream.log"), encoding="utf-8", errors="replace") if ln.startswith(("[producer]", "BATCH", "WINDOW"))]
-show = []
-for ln in log[:7] + ["..."] + [x for x in log if x.startswith("BATCH")][-1:]:
-    if ln.startswith("BATCH"):
-        i = ln.index("'draws'")
-        show += [ln[:i].rstrip(), ln[i:]]
-    else:
-        show.append(ln)
-ps = list(box(s, "Rectangle 5"))[1:]
-assert len(show) <= len(ps)
-for q, ln in zip(ps, show):
-    set_text(q, ln)
-for q in ps[len(show):]:
-    q._p.getparent().remove(q._p)
+# Slide 18 of the Assignment 2 deck (raw DStream console log) is left out: slide 19 shows the same batches as a table, and
+# leaving it out keeps the deck at 39 slides now that the precision / recall slide is included.
 keep(19)
 # ---- STREAM (kept slides) -------------------------------------------------------------------------------------------------------------------
 keep(20, "A socket loses data if Spark is not listening, so we put Kafka in the middle. The producer pushes 200,000 games much faster than Spark is allowed to read, and Kafka holds the backlog. Spark takes at most 10,000 records per batch. On the right, "
@@ -404,7 +391,8 @@ tb(s, 0.8, 5.5, 11.8, 1.3, [
     "heap and crashed the JVM, so each heavy model now runs in its own process on 0.3M rows."], size=17)
 
 # ---- 9 comparison ------------------------------------------------------------------------------------------------------------------
-nb_txt = (f"**Naive Bayes **is weakest ({pct(m.loc[R.NB, 'test_accuracy'])} accuracy): it sees only the board and treats every piece-square as independent.")
+nb_txt = (f"**Naive Bayes **is weakest ({'AUC ' + rnd(m.loc[R.NB, 'test_auc'], 3) + ', ' if R.METRICS_NEW else ''}"
+          f"{pct(m.loc[R.NB, 'test_accuracy'])} accuracy): it sees only the board and treats every piece-square as independent.")
 s = add("Model Comparison on Held-Out Games",
         "All models are scored on the same one million positions from games they never saw. The grey bars are baselines, the blue ones MLlib models. Logistic regression, the neural network and the boosted trees are tied at "
         "about 0.81. The most important bar is the baseline with three numbers, at 0.80: who has more material and who is better rated explains most of it. Naive Bayes is the weakest because it assumes "
@@ -454,28 +442,31 @@ tb(s, 0.8, 4.55, 11.8, 2.3, [
     f"**Fair comparison. **With 250,000 rows logistic regression is level with the MLP ({rnd(m.loc[R.MLP, 'test_auc'], 3)}) and GBT ({rnd(m.loc[R.GBT, 'test_auc'], 3)}), which had 300,000."], size=17, after=6)
 
 # ---- 12 bot -------------------------------------------------------------------------------------------------------------------------------
-s = add("From Model to Bot: Learned Evaluation and Alpha-Beta Search",
+s = add("From Model to Bot: Alpha-Beta Search and a Web Interface",
         "A Spark job for every position would be far too slow inside a search, so we train in Spark and export the weights to JSON. NumPy reproduces Spark's probabilities to 2 times 10 to the minus 16. The bot looks one "
         "to three half-moves ahead. If a position is worth v to the opponent it is worth 1 minus v to us. Checkmate gets a score outside 0 to 1, so it always wins over a good position. "
-        "Live demo: python src/endsem_bot.py play --depth 2 --color white.")
-tb(s, 0.8, 1.1, 11.8, 2.3, [
+        "On the right is the web interface we built to play it: click a piece, the green dots are its legal moves, the yellow squares are the bot's last move and the bar on the left is the model's "
+        "probability that White wins. Live demo: python src/endsem_web.py, then open localhost:8000.")
+tb(s, 0.6, 1.0, 6.6, 3.9, [
     "**Export. **Training happens in Spark, inference in NumPy: the logistic regression weights are exported to JSON and reproduce Spark's predictions to 2e-16.",
     "**Search. **Negamax with alpha-beta pruning, 1 to 3 half-moves deep, captures first. A leaf is worth P(side to move wins), with both ratings set to 1200.",
-    "**Weak on purpose. **Depth is one dial; the other is a margin: the bot picks at random among moves within 0.02 of the best."], size=17, after=6)
-code(s, 0.7, 3.6, 11.9, 3.05, "endsem_bot.py (simplified)", [
+    "**Weak on purpose. **Depth is one dial; the other is a margin: the bot picks at random among moves within 0.02 of the best.",
+    "**Play it. **src/endsem_web.py serves a board in the browser. Each move is one JSON request; the server replays the game and the bot answers "
+    "in well under a second at depth 2. No Spark is needed to play."], size=15, after=6)
+s.shapes.add_picture(os.path.join(ROOT, "figures", "web_ui.png"), Inches(7.45), Inches(1.0), width=Inches(5.3))
+tb(s, 7.45, 4.38, 5.3, 0.45, ["Web interface: legal moves as dots, the bot's last move in yellow, the model's P(White wins) as the bar on the left."],
+   size=11, bold_lead=False, after=0)
+code(s, 0.6, 4.98, 12.15, 1.92, "endsem_bot.py (simplified)", [
     "def _negamax(self, board, depth, alpha, beta):",
-    "    if not any(board.legal_moves):                 # checkmate: outside [0, 1], quicker mates score better",
+    "    if not any(board.legal_moves):                  # checkmate: outside [0, 1], quicker mates score better",
     "        return -1.0 - 0.1 * depth if board.is_check() else 0.5",
-    "    if depth == 0:",
-    "        p = self.ev.p_white(board)                 # learned model, P(White wins)",
-    "        return p if board.turn == chess.WHITE else 1.0 - p",
+    "    if depth == 0:                                  # leaf: learned model, P(side to move wins)",
+    "        p = self.ev.p_white(board); return p if board.turn == chess.WHITE else 1.0 - p",
     "    for move in sorted(board.legal_moves, key=board.is_capture, reverse=True):",
-    "        board.push(move)",
-    "        v = 1.0 - self._negamax(board, depth - 1, 1.0 - beta, 1.0 - alpha)",
-    "        board.pop()",
+    "        board.push(move); v = 1.0 - self._negamax(board, depth - 1, 1.0 - beta, 1.0 - alpha); board.pop()",
     "        alpha = max(alpha, v)",
-    "        if alpha >= beta: break                    # alpha-beta cut-off",
-    "    return alpha"], size=12)
+    "        if alpha >= beta: break                     # alpha-beta cut-off",
+    "    return alpha"], size=10)
 
 # ---- 13 tournament ---------------------------------------------------------------------------------------------------------------------------
 t = R.tsum
@@ -518,9 +509,10 @@ tb(s, 0.8, 4.6, 11.8, 2.3, lines, size=16, after=5)
 
 # ---- MLSCALE ------------------------------------------------------------------------------------------------------------------------------------------
 c = R.cores
+_fast, _small = f["positions"] / f["seconds"], c.features_positions.iloc[-1] / c.features_seconds.iloc[-1]
 s = add("Scalability of the ML Pipeline",
         "Here we vary the number of cores for feature extraction and for the tournament. Speed-up is good up to four cores and flattens after eight. Some cost is fixed: starting Spark and the Python workers, scanning the CSV. And logical cores are not full cores. A bigger job hides the "
-        "fixed cost: the full run handled about 37 thousand positions per second against 24 thousand for the small one. The real limit in local mode was memory.")
+        f"fixed cost: the full run handled about {_fast / 1000:.0f} thousand positions per second against {_small / 1000:.0f} thousand for the small one. The real limit in local mode was memory.")
 pic(s, "endsem_scaling", 0.5, 1.15, 6.5)
 table(s, 7.25, 1.25, [0.8, 1.45, 0.95, 1.5, 0.95], [["Cores", "Features (s)", "x", "Tourn. (s)", "x"]] +
       [[int(r.cores), f"{r.features_seconds:.1f}", f"{r.features_speedup:.2f}", f"{r.tournament_seconds:.1f}", f"{r.tournament_speedup:.2f}"] for r in c.itertuples()], size=14, row_h=0.4)
@@ -545,7 +537,7 @@ set_text(ps[8], f"Bot: search depth dominates strength; the learned evaluation i
 # ---- CHAL ----------------------------------------------------------------------------------------------------------------------------------------------
 s = add("Challenges and What We Learned",
         "These are the problems that taught us most. The two last ones are about checking results: a number that looks odd usually has a reason. Naive Bayes had 63 percent accuracy with an AUC of 0.51, which cannot both describe the same ranking. "
-        "And most games ended at the move limit, which led us to the checkmate error in the search.")
+        f"And most tournament games ended at the move limit, which led us to the checkmate error in the search. After the fix only {t['adjudicated_pct']:.0f} percent of games reach the limit.")
 table(s, 0.6, 1.2, [3.5, 8.8], [
     ["Challenge", "What we did"],
     ["PGN has no one-line records", "Wrote a streaming parser that turns compressed dumps into one CSV row per game"],
@@ -564,7 +556,8 @@ tb(s, 0.8, 1.15, 11.8, 5.7, [
     "**Conclusion**",
     f"Spark turned {f['raw_games'] / 1e6:.2f}M games into {f['positions'] / 1e6:.2f}M labelled positions, tuned and compared five MLlib models, and evaluated a chess bot in parallel.",
     f"Material and ratings carry most of the signal: AUC {rnd(m.loc[R.LR, 'test_auc'], 2)} for the full model against {rnd(m.loc[R.BASE3, 'test_auc'], 2)} for three numbers. A linear model is as good as the non-linear ones.",
-    f"Search depth decides strength. The learned evaluation makes the bot more human-like ({pct(a.loc['ml:2', 'top1_agreement'])} against {pct(a.loc['material:2', 'top1_agreement'])} top-1).",
+    f"Search depth decides strength. The learned evaluation makes the bot more human-like ({pct(a.loc['ml:2', 'top1_agreement'])} against {pct(a.loc['material:2', 'top1_agreement'])} top-1), "
+    "and a web interface lets anyone play it.",
     "Three streaming engines gave identical results, and the same job processed games live from lichess.org.",
     "**Future scope**",
     "Run the cluster on several machines with the data on HDFS or S3, and train the MLP and the trees on all rows there.",
@@ -587,7 +580,7 @@ tb(s, 0.8, 1.15, 11.8, 5.8, [
     "[11] J. Kreps, N. Narkhede, J. Rao, \"Kafka: A Distributed Messaging System for Log Processing,\" NetDB, 2011.",
     "[12] J. Leskovec, A. Rajaraman, J. D. Ullman, Mining of Massive Datasets, 3rd ed., Cambridge University Press, 2020.",
     "[13] python-chess, https://python-chess.readthedocs.io; Apache Spark 3.5 documentation, https://spark.apache.org/docs/3.5.3/"], size=15, after=5)
-keep(39, "Thank you for listening. We are happy to take questions, and we can show the code, the Spark UI, the result files or a game against the bot.")
+keep(39, "Thank you for listening. We are happy to take questions, and we can show the code, the Spark UI, the result files or a game against the bot in the browser.")
 
 # ---- keep only the chosen slides, in order ----------------------------------------------------------------------------------------------------------------------------------
 lst = prs.slides._sldIdLst

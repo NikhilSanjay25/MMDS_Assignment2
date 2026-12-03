@@ -1,15 +1,15 @@
-{'cores': 1, 'features_seconds': 62.0, 'features_positions': 391853, 'tournament_seconds': 27.5, 'tournament_games': 48}
-{'cores': 2, 'features_seconds': 34.4, 'features_positions': 390153, 'tournament_seconds': 15.8, 'tournament_games': 48}
-{'cores': 4, 'features_seconds': 22.6, 'features_positions': 390057, 'tournament_seconds': 10.4, 'tournament_games': 48}
-{'cores': 8, 'features_seconds': 17.8, 'features_positions': 390945, 'tournament_seconds': 8.5, 'tournament_games': 48}
-{'cores': 24, 'features_seconds': 16.4, 'features_positions': 391363, 'tournament_seconds': 8.0, 'tournament_games': 48}
+{'cores': 1, 'features_seconds': 60.0, 'features_positions': 391853, 'tournament_seconds': 19.5, 'tournament_games': 48}
+{'cores': 2, 'features_seconds': 34.0, 'features_positions': 390153, 'tournament_seconds': 12.7, 'tournament_games': 48}
+{'cores': 4, 'features_seconds': 20.9, 'features_positions': 390057, 'tournament_seconds': 7.7, 'tournament_games': 48}
+{'cores': 8, 'features_seconds': 15.5, 'features_positions': 390945, 'tournament_seconds': 5.6, 'tournament_games': 48}
+{'cores': 24, 'features_seconds': 12.5, 'features_positions': 391363, 'tournament_seconds': 4.9, 'tournament_games': 48}
  cores  features_seconds  features_positions  tournament_seconds  tournament_games  features_speedup  tournament_speedup
-     1              62.0              391853                27.5                48              1.00                1.00
-     2              34.4              390153                15.8                48              1.80                1.74
-     4              22.6              390057                10.4                48              2.74                2.64
-     8              17.8              390945                 8.5                48              3.48                3.24
-    24              16.4              391363                 8.0                48              3.78                3.44
-{'train_rows': 249673, 'lr_fit_seconds': np.float64(5.8), 'test_auc': np.float64(0.8104)}
-{'train_rows': 499280, 'lr_fit_seconds': np.float64(7.6), 'test_auc': np.float64(0.8106)}
-{'train_rows': 999377, 'lr_fit_seconds': np.float64(10.9), 'test_auc': np.float64(0.8108)}
-{'train_rows': 1999263, 'lr_fit_seconds': np.float64(12.7), 'test_auc': np.float64(0.8109)}
+     1              60.0              391853                19.5                48              1.00                1.00
+     2              34.0              390153                12.7                48              1.76                1.54
+     4              20.9              390057                 7.7                48              2.87                2.53
+     8              15.5              390945                 5.6                48              3.87                3.48
+    24              12.5              391363                 4.9                48              4.80                3.98
+{'train_rows': 249673, 'lr_fit_seconds': np.float64(5.7), 'test_auc': np.float64(0.8104)}
+{'train_rows': 499280, 'lr_fit_seconds': np.float64(6.8), 'test_auc': np.float64(0.8106)}
+{'train_rows': 999377, 'lr_fit_seconds': np.float64(8.5), 'test_auc': np.float64(0.8108)}
+{'train_rows': 1999263, 'lr_fit_seconds': np.float64(10.8), 'test_auc': np.float64(0.8109)}

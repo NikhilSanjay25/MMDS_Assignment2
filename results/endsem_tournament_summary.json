@@ -9,12 +9,13 @@
     "ml:3"
   ],
   "games": 600,
-  "wall_seconds": 299.0,
-  "task_seconds_total": 5145.2,
-  "adjudicated_pct": 72.2,
-  "avg_plies": 141.9,
+  "wall_seconds": 247.8,
+  "task_seconds_total": 3621.4,
+  "adjudicated_pct": 15.8,
+  "avg_plies": 94.2,
   "master": "local[*]",
   "cores": 24,
   "model": "eval_lr.json",
-  "margin": 0.02
+  "margin": 0.02,
+  "search": "mate-aware"
 }

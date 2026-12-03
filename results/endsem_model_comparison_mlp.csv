@@ -1,0 +1,2 @@
+model,features,train_rows,cv_auc,best_params,tune_seconds,fit_seconds,test_auc,test_accuracy,test_logloss,test_precision,test_recall,test_f1,tp,fp,tn,fn
+Multilayer Perceptron,board + numeric,299767,0.8115,"{""layers"": [779, 32, 2]}",188.5,34.3,0.8124,0.7236,0.5178,0.7249,0.7558,0.74,393377,149316,330364,127134

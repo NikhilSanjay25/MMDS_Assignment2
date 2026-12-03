@@ -62,3 +62,10 @@ Thumbs.db
 *.jar
 *.zip
 scaling_tmp*/
+
+# Temporary outputs of the scaling experiment (endsem_scaling.py writes them with a _scale tag)
+results/_scale_*
+results/*_scale.*
+
+# Local Claude Code / editor settings
+.claude/
